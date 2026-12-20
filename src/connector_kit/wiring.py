@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from connector_kit.capabilities import trees
 from connector_kit.core import CAPABILITIES, EMBEDDERS, ENRICHERS, FORMATS, LATER, SCENARIOS
 from connector_kit.scenarios import shopify_enrich
 
@@ -25,7 +26,7 @@ def wire() -> None:
     )
 
     CAPABILITIES.register_planned("formats", V01, "read and write files without changing what was not asked")
-    CAPABILITIES.register_planned("trees", V01, "large value trees: candidates by embeddings, a cut, checks")
+    CAPABILITIES.register("trees", trees, "large value trees: candidates by embeddings, a cut, checks")
     CAPABILITIES.register_planned("models", V01, "fill fields with AI through an enricher")
     CAPABILITIES.register_planned("consensus", V01, "compare answers of several models")
     CAPABILITIES.register_planned(
@@ -42,7 +43,7 @@ def wire() -> None:
     ENRICHERS.register_planned("fake", V01, "scripted answers for tests")
     ENRICHERS.register_planned("llm", LATER, "direct model calls")
 
-    EMBEDDERS.register_planned("ollama", V01, "local Ollama over HTTP")
-    EMBEDDERS.register_planned("fake", V01, "deterministic vectors for tests")
+    EMBEDDERS.register("ollama", trees.OllamaEmbedder, "local Ollama over HTTP")
+    EMBEDDERS.register("fake", trees.FakeEmbedder, "deterministic vectors for tests")
 
     _wired = True

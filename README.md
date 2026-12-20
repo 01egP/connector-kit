@@ -5,7 +5,8 @@ and a person retypes rows by hand; a connector does that move. It is a part you 
 (n8n, cron, a script): a recipe in code, parameters in YAML, AI on every row through
 [pileorder](https://github.com/01egP/pileorder), and a review sheet for what needs a person.
 
-**Status: 0.1 in progress.** The frame is built; the first recipe (`shopify_enrich`: a Shopify product import
+**Status: 0.1 in progress.** The frame and the `trees` capability (taxonomy cut by local embeddings) are
+built; the first recipe (`shopify_enrich`: a Shopify product import
 CSV with `Product category`, `Type` and `Tags` filled) is not runnable yet. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
