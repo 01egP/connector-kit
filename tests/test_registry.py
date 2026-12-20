@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from connector_kit.core import ConfigError, NotYetAvailable, Registry, Usage
+from connector_kit.core.registry import ALL
+from connector_kit.core.types import Record, Records
+from connector_kit.kit import Kit
+
+
+def test_planned_raises_with_version_and_ready_replaces_it() -> None:
+    reg: Registry[str] = Registry("format")
+    reg.register_planned("xml", "0.9", "some day")
+    with pytest.raises(NotYetAvailable, match="format 'xml' is planned for 0.9"):
+        reg.get("xml")
+    reg.register("xml", "reader")
+    assert reg.get("xml") == "reader"
+    assert [e.ready for e in reg.entries()] == [True]
+
+
+def test_unknown_lists_known_names() -> None:
+    reg: Registry[str] = Registry("format")
+    reg.register("csv", "r")
+    with pytest.raises(ConfigError, match="unknown format 'tsv'. Known: csv"):
+        reg.get("tsv")
+
+
+def test_planned_cannot_shadow_ready() -> None:
+    reg: Registry[str] = Registry("format")
+    reg.register("csv", "r")
+    with pytest.raises(ValueError):
+        reg.register_planned("csv", "0.2")
+
+
+def test_every_stub_raises_with_its_version() -> None:
+    stubs = 0
+    for registry in ALL.values():
+        for entry in registry.entries():
+            if entry.ready:
+                continue
+            stubs += 1
+            assert entry.version
+            with pytest.raises(NotYetAvailable, match=f"planned for {entry.version}"):
+                registry.get(entry.name)
+    assert stubs >= 10
+
+
+def test_expected_stubs_are_registered() -> None:
+    names = {(kind, e.name) for kind, reg in ALL.items() for e in reg.entries()}
+    for need in [
+        ("scenarios", "supplier_to_shopify"),
+        ("capabilities", "rules"),
+        ("capabilities", "drift"),
+        ("capabilities", "second_pass"),
+        ("formats", "json"),
+        ("formats", "xlsx"),
+        ("enrichers", "llm"),
+    ]:
+        assert need in names
+
+
+def test_shopify_recipe_is_registered_but_not_runnable_yet(shopify_spec: Path) -> None:
+    kit = Kit.from_file(shopify_spec)
+    with pytest.raises(NotYetAvailable, match="scenario 'shopify_enrich' \\(running\\) is planned for 0.1"):
+        kit.run()
+    review = shopify_spec.parent / "review.csv"
+    review.write_text("handle\n")
+    with pytest.raises(NotYetAvailable, match="apply for scenario 'shopify_enrich'"):
+        kit.apply(review)
+
+
+def test_records_reject_duplicate_ids() -> None:
+    with pytest.raises(ValueError, match="duplicate record id 'a'"):
+        Records((Record("a", {}), Record("a", {})))
+    records = Records((Record("a", {"t": "1"}), Record("b", {})))
+    assert records.ids() == ("a", "b") and records.get("b") is not None and len(records) == 2
+    assert Usage("m").cost_usd is None
