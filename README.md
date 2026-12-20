@@ -1,0 +1,20 @@
+# connector-kit
+
+Build connectors from their data format to yours. The same data lives in two systems in different formats,
+and a person retypes rows by hand; a connector does that move. It is a part you plug into your own pipeline
+(n8n, cron, a script): a recipe in code, parameters in YAML, AI on every row through
+[pileorder](https://github.com/01egP/pileorder), and a review sheet for what needs a person.
+
+**Status: 0.1 in progress.** The frame is built; the first recipe (`shopify_enrich`: a Shopify product import
+CSV with `Product category`, `Type` and `Tags` filled) is not runnable yet. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Development
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run pytest
+uv run connector-kit scenarios
+```

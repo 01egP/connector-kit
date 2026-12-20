@@ -1,0 +1,89 @@
+[project]
+name = "connector-kit"
+dynamic = ["version"]
+description = "Build connectors from their data format to yours: a recipe in code, parameters in YAML, AI on every row through pileorder, a review sheet for what needs a person."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+]
+keywords = ["connector", "etl", "csv", "shopify", "taxonomy", "llm", "embeddings", "cli"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+]
+
+[project.scripts]
+connector-kit = "connector_kit.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "import-linter>=2.1"]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/connector_kit/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/connector_kit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["live: needs a local Ollama and a model key (run with CONNECTOR_KIT_LIVE=1)"]
+
+# Layer rules, checked by `lint-imports` and by tests/test_contracts.py.
+[tool.importlinter]
+root_package = "connector_kit"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Layers: imports only go down"
+type = "layers"
+layers = [
+    "connector_kit.cli | connector_kit.api",
+    "connector_kit.kit",
+    "connector_kit.wiring",
+    "connector_kit.engine | connector_kit.scenarios",
+    "connector_kit.capabilities",
+    "connector_kit.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Capabilities do not know each other"
+type = "independence"
+modules = [
+    "connector_kit.capabilities.formats",
+    "connector_kit.capabilities.trees",
+    "connector_kit.capabilities.models",
+    "connector_kit.capabilities.consensus",
+    "connector_kit.capabilities.rules",
+    "connector_kit.capabilities.drift",
+]
+
+[[tool.importlinter.contracts]]
+name = "trees is self-contained (border of a future package)"
+type = "forbidden"
+source_modules = ["connector_kit.capabilities.trees"]
+forbidden_modules = [
+    "connector_kit.core",
+    "connector_kit.engine",
+    "connector_kit.scenarios",
+    "connector_kit.wiring",
+    "connector_kit.kit",
+    "connector_kit.api",
+    "connector_kit.cli",
+    "connector_kit.capabilities.formats",
+    "connector_kit.capabilities.models",
+    "connector_kit.capabilities.consensus",
+    "connector_kit.capabilities.rules",
+    "connector_kit.capabilities.drift",
+]

@@ -1,0 +1,154 @@
+"""The shared language of capabilities: plain frozen values, nothing about a particular format or domain."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Literal
+
+AnswerValue = str | tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class Record:
+    """One logical item (a product, an order, a contact) with its fields as text."""
+
+    id: str
+    fields: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Records:
+    """Records in input order, addressable by id. Ids are unique."""
+
+    items: tuple[Record, ...] = ()
+
+    def __post_init__(self) -> None:
+        seen: set[str] = set()
+        for r in self.items:
+            if r.id in seen:
+                raise ValueError(f"duplicate record id '{r.id}'")
+            seen.add(r.id)
+
+    def __iter__(self) -> Iterator[Record]:
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def ids(self) -> tuple[str, ...]:
+        return tuple(r.id for r in self.items)
+
+    def get(self, record_id: str) -> Record | None:
+        for r in self.items:
+            if r.id == record_id:
+                return r
+        return None
+
+
+@dataclass(frozen=True)
+class Table:
+    """A file as read: its header and a `Records` view.
+
+    `handle` is opaque to everyone but the format that produced it; it holds what that format needs to
+    write the file back unchanged (row layout, quoting, encoding).
+    """
+
+    header: tuple[str, ...]
+    records: Records
+    handle: object = None
+
+
+@dataclass(frozen=True)
+class ValueList:
+    """Allowed values for a field, with where they came from (a file, a cut of a tree)."""
+
+    values: tuple[str, ...]
+    source: str
+
+
+@dataclass(frozen=True)
+class FieldRequest:
+    """One field an enricher is asked to fill."""
+
+    name: str
+    kind: Literal["enum", "string", "list"]
+    values: ValueList | None = None
+    escape: str | None = None
+    max_items: int | None = None
+    pattern: str | None = None
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One source's answer for one field of one record.
+
+    Flags: `other` (the escape value), `not_in_list`, `invalid`, `model_flag` (the source marked it doubtful).
+    """
+
+    record_id: str
+    field: str
+    value: AnswerValue
+    flags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Answers:
+    """All answers of one source (one model)."""
+
+    source: str
+    items: tuple[Answer, ...] = ()
+
+    def get(self, record_id: str, field_name: str) -> Answer | None:
+        for a in self.items:
+            if a.record_id == record_id and a.field == field_name:
+                return a
+        return None
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Tokens and cost spent by one source. `cost_usd` is None when the source cannot price it."""
+
+    source: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
+
+
+class VerdictState(str, Enum):
+    AGREE = "agree"
+    DISAGREE = "disagree"
+    OTHER_ONE = "other_one"
+    OTHER_ALL = "other_all"
+    INVALID = "invalid"
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """The outcome of comparing several sources on one field of one record."""
+
+    record_id: str
+    field: str
+    state: VerdictState
+    chosen: AnswerValue = None
+    by_source: Mapping[str, AnswerValue] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ReviewItem:
+    """A field a person has to check: what each source said, what is prefilled, and why it is here."""
+
+    record_id: str
+    field: str
+    answers: Mapping[str, AnswerValue]
+    prefilled: AnswerValue
+    reason: str
+    hint: str = ""
+
+
+class RunMode(str, Enum):
+    RUN = "run"
+    SAMPLE = "sample"
+    DRY_RUN = "dry-run"
