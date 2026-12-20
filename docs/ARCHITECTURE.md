@@ -5,9 +5,10 @@ How the kit is shaped: levels, sockets, the engine and where planned parts plug 
 > **Status (0.1 in progress).** Built: the frame. `core` (types, sockets, registries, errors), the spec base
 > and `Kit` (YAML compiled into a frozen spec, unknown keys rejected), the `engine` (steps, work dir,
 > skip by hash, report), the CLI (`check`, `run`, `sample`, `apply`, `scenarios`), `run_connector()`, and the
-> import contracts. The `shopify_enrich` recipe accepts and checks its spec; its steps and the capabilities
-> they use (`formats`, `trees`, `models`, `consensus`) are filled during 0.1. Run `connector-kit scenarios` for the
-> current state of every part.
+> import contracts. Capabilities: `trees` (taxonomy loading, embedders `ollama` and `fake`, a cached node
+> index, candidates, the cut, checks; see its README). The `shopify_enrich` recipe accepts and checks its spec;
+> its steps and the other capabilities it uses (`formats`, `models`, `consensus`) are filled during 0.1. Run
+> `connector-kit scenarios` for the current state of every part.
 
 ## Idea
 
