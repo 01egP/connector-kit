@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import Enum
 from typing import Literal
 
@@ -77,7 +78,25 @@ class FieldRequest:
     values: ValueList | None = None
     escape: str | None = None
     max_items: int | None = None
+    max_words: int | None = None
     pattern: str | None = None
+    required: bool = False
+    description: str | None = None
+
+
+class Flag:
+    """Flags on an answer. Plain strings, so a fork may add its own; these are the ones every part knows."""
+
+    OTHER = "other"
+    """The source answered the escape value: nothing in the list fits."""
+    NOT_IN_LIST = "not_in_list"
+    """The value is outside the allowed list."""
+    INVALID = "invalid"
+    """The value breaks another check of the field (empty but required, too long, wrong pattern)."""
+    MODEL_FLAG = "model_flag"
+    """The source itself marked the answer as doubtful."""
+
+    ALL = (OTHER, NOT_IN_LIST, INVALID, MODEL_FLAG)
 
 
 @dataclass(frozen=True)
@@ -109,12 +128,15 @@ class Answers:
 
 @dataclass(frozen=True)
 class Usage:
-    """Tokens and cost spent by one source. `cost_usd` is None when the source cannot price it."""
+    """Tokens and cost spent by one source.
+
+    `cost_usd` is an exact decimal, never a float; None when the source cannot price it ("price unknown", not zero).
+    """
 
     source: str
     input_tokens: int = 0
     output_tokens: int = 0
-    cost_usd: float | None = None
+    cost_usd: Decimal | None = None
 
 
 class VerdictState(str, Enum):

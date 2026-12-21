@@ -121,5 +121,5 @@ def test_check_reports_unknown_embedder(shopify_spec: Path) -> None:
 def test_check_notes_what_is_not_ready(shopify_spec: Path) -> None:
     notes = Kit.from_file(shopify_spec).check()
     assert any("scenario 'shopify_enrich' is not runnable yet" in n for n in notes)
-    assert any("enricher 'pileorder' is planned for 0.1" in n for n in notes)
+    assert not any("enricher 'pileorder'" in n or "format 'csv'" in n for n in notes)
     assert not any("embedder 'ollama'" in n for n in notes)

@@ -6,8 +6,11 @@ How the kit is shaped: levels, sockets, the engine and where planned parts plug 
 > and `Kit` (YAML compiled into a frozen spec, unknown keys rejected), the `engine` (steps, work dir,
 > skip by hash, report), the CLI (`check`, `run`, `sample`, `apply`, `scenarios`), `run_connector()`, and the
 > import contracts. Capabilities: `trees` (taxonomy loading, embedders `ollama` and `fake`, a cached node
-> index, candidates, the cut, checks; see its README). The `shopify_enrich` recipe accepts and checks its spec;
-> its steps and the other capabilities it uses (`formats`, `models`, `consensus`) are filled during 0.1. Run
+> index, candidates, the cut, checks; see its README); `formats` (the Shopify product CSV: one record per
+> product, old and current header names, a byte-identical round trip, a target column added only when filled);
+> `models` (the `pileorder` enricher: a job per model as files, `scan`, `run` or `sample`, `export`, the cost from
+> `pileorder status --json`; a `fake` enricher for tests); `consensus` (one verdict per record from N answers).
+> The `shopify_enrich` recipe accepts and checks its spec; its steps are filled during 0.1. Run
 > `connector-kit scenarios` for the current state of every part.
 
 ## Idea

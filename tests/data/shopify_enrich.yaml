@@ -13,7 +13,7 @@ models:
   - {name: gpt-6-luna, reasoning_effort: low}
   - {name: gpt-6-sol, reasoning_effort: low}
 prefer: gpt-6-sol
-text_columns: [Title, Vendor, Body (HTML)]
+text_columns: [Title, Vendor, Description]
 body_max_words: 60
 labeling_rules: ./labeling_rules.md
 overwrite: false

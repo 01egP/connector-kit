@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from connector_kit.core import ConfigError, NotYetAvailable, Registry, Usage
+from connector_kit.core import ConfigError, NotYetAvailable, Registry, RunReport, StepResult, StepRun, Usage
 from connector_kit.core.registry import ALL
 from connector_kit.core.types import Record, Records
+from connector_kit.engine.report import render_report
 from connector_kit.kit import Kit
 
 
@@ -44,7 +47,7 @@ def test_every_stub_raises_with_its_version() -> None:
             assert entry.version
             with pytest.raises(NotYetAvailable, match=f"planned for {entry.version}"):
                 registry.get(entry.name)
-    assert stubs >= 10
+    assert stubs >= 7
 
 
 def test_expected_stubs_are_registered() -> None:
@@ -77,3 +80,10 @@ def test_records_reject_duplicate_ids() -> None:
     records = Records((Record("a", {"t": "1"}), Record("b", {})))
     assert records.ids() == ("a", "b") and records.get("b") is not None and len(records) == 2
     assert Usage("m").cost_usd is None
+
+
+def test_cost_is_exact_through_the_step_cache() -> None:
+    result = StepResult("models", usage=(Usage("a", 10, 2, Decimal("0.000123456789")), Usage("b", 1, 1, None)))
+    back = StepResult.from_json(json.loads(json.dumps(result.to_json())))
+    assert back.usage == result.usage
+    assert render_report(RunReport("s", "run", (StepRun(back, False, "k"),), {})).count("price unknown") == 2
