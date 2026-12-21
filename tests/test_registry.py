@@ -64,13 +64,14 @@ def test_expected_stubs_are_registered() -> None:
         assert need in names
 
 
-def test_shopify_recipe_is_registered_but_not_runnable_yet(shopify_spec: Path) -> None:
+def test_shopify_recipe_is_runnable_and_names_bad_files(shopify_spec: Path) -> None:
     kit = Kit.from_file(shopify_spec)
-    with pytest.raises(NotYetAvailable, match="scenario 'shopify_enrich' \\(running\\) is planned for 0.1"):
+    assert kit.recipe.planned_for is None
+    with pytest.raises(ConfigError, match="taxonomy.file: .*cannot read the taxonomy"):
         kit.run()
     review = shopify_spec.parent / "review.csv"
     review.write_text("handle\n")
-    with pytest.raises(NotYetAvailable, match="apply for scenario 'shopify_enrich'"):
+    with pytest.raises(ConfigError, match="no output of a run yet"):
         kit.apply(review)
 
 

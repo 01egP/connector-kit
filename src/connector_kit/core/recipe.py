@@ -30,11 +30,14 @@ class Step:
     """One step of a recipe. It writes its files into `ctx.step_dir` and returns what it did.
 
     `version` is part of the cache key: bump it when the step's logic changes its output.
+    `always` runs the step even when its key is unchanged: for a step whose files live outside the work dir
+    (the output a person may have moved or deleted). It still gets a key, so the steps after it can be skipped.
     """
 
     name: str
     run: Callable[[StepContext], StepResult]
     version: str = "1"
+    always: bool = False
 
 
 @dataclass(frozen=True)

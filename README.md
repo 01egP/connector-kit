@@ -8,7 +8,8 @@ and a person retypes rows by hand; a connector does that move. It is a part you 
 **Status: 0.1 in progress.** The frame and the capabilities are built: `trees` (taxonomy cut by local
 embeddings), `formats` (Shopify product CSV, byte-identical round trip), `models` (pileorder jobs, cost from
 `pileorder status --json`) and `consensus`; the first recipe (`shopify_enrich`: a Shopify product import
-CSV with `Product category`, `Type` and `Tags` filled) is not runnable yet. See
+CSV with `Product category`, `Type` and `Tags` filled, a review sheet and a report) runs end to end on scripted
+answers; the first run on live models, the demo and the quick start come next. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Development
