@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -64,7 +65,7 @@ def _shout(ctx: StepContext) -> StepResult:
         "shout",
         counts={"chars": len(text)},
         reasons={"loud": 1},
-        usage=(Usage("toy-model", 10, 2, 0.001),),
+        usage=(Usage("toy-model", 10, 2, Decimal("0.001")),),
         notes=(f"previous: {ctx.previous['copy'].counts['lines']} lines",),
     )
 

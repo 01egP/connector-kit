@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from connector_kit.core.types import Usage
@@ -22,7 +23,7 @@ class StepResult:
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
-        data["usage"] = [asdict(u) for u in self.usage]
+        data["usage"] = [_usage_json(u) for u in self.usage]
         return data
 
     @classmethod
@@ -31,10 +32,26 @@ class StepResult:
             step=data["step"],
             counts=dict(data.get("counts", {})),
             reasons=dict(data.get("reasons", {})),
-            usage=tuple(Usage(**u) for u in data.get("usage", [])),
+            usage=tuple(_usage_from_json(u) for u in data.get("usage", [])),
             notes=tuple(data.get("notes", [])),
             files=tuple(data.get("files", [])),
         )
+
+
+def _usage_json(u: Usage) -> dict[str, Any]:
+    data = asdict(u)
+    data["cost_usd"] = None if u.cost_usd is None else format(u.cost_usd, "f")
+    return data
+
+
+def _usage_from_json(data: Mapping[str, Any]) -> Usage:
+    cost = data.get("cost_usd")
+    return Usage(
+        source=data["source"],
+        input_tokens=int(data.get("input_tokens", 0)),
+        output_tokens=int(data.get("output_tokens", 0)),
+        cost_usd=None if cost is None else Decimal(str(cost)),
+    )
 
 
 @dataclass(frozen=True)

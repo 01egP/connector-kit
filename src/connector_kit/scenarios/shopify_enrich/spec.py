@@ -46,7 +46,7 @@ class ShopifyEnrichSpec(ConnectorSpec):
     cut: CutSpec = CutSpec()
     models: tuple[ModelSpec, ...] = Field(min_length=2)
     prefer: str
-    text_columns: tuple[str, ...] = Field(("Title", "Vendor", "Body (HTML)"), min_length=1)
+    text_columns: tuple[str, ...] = Field(("Title", "Vendor", "Description"), min_length=1)
     body_max_words: int = Field(60, ge=1)
     labeling_rules: SpecPath | None = None
     overwrite: bool = False

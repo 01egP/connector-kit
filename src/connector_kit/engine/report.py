@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from connector_kit.core import RunReport
 
 
-def _cost(value: float | None) -> str:
-    return "n/a" if value is None else f"${value:.4f}"
+def _cost(value: Decimal | None) -> str:
+    return "price unknown" if value is None else f"${value:.4f}"
 
 
 def render_report(report: RunReport) -> str:
@@ -40,7 +42,7 @@ def render_report(report: RunReport) -> str:
         lines += ["", "## Usage", "", "| source | input tokens | output tokens | cost |", "|---|---|---|---|"]
         lines += [f"| {u.source} | {u.input_tokens} | {u.output_tokens} | {_cost(u.cost_usd)} |" for u in usage]
         costs = [u.cost_usd for u in usage]
-        total = None if any(c is None for c in costs) else sum(c for c in costs if c is not None)
+        total = None if any(c is None for c in costs) else sum((c for c in costs if c is not None), Decimal(0))
         lines.append(f"| total | {sum(u.input_tokens for u in usage)} | {sum(u.output_tokens for u in usage)} | "
                      f"{_cost(total)} |")
 

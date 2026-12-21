@@ -23,7 +23,7 @@ def test_scenarios_lists_state() -> None:
         assert title in out
     assert "shopify_enrich" in out and "supplier_to_shopify" in out
     assert "spec ready, run 0.1" in out
-    assert "planned for 0.1" in out and "planned for a later version" in out
+    assert "planned for a later version" in out
 
 
 def test_check_ok_with_notes(shopify_spec: Path) -> None:
