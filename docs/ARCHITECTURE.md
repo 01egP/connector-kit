@@ -10,8 +10,8 @@ How the kit is shaped: levels, sockets, the engine and where planned parts plug 
 > product, old and current header names, a byte-identical round trip, a target column added only when filled);
 > `models` (the `pileorder` enricher: a job per model as files, `scan`, `run` or `sample`, `export`, the cost from
 > `pileorder status --json`; a `fake` enricher for tests); `consensus` (one verdict per record from N answers).
-> The `shopify_enrich` recipe accepts and checks its spec; its steps are filled during 0.1. Run
-> `connector-kit scenarios` for the current state of every part.
+> The `shopify_enrich` recipe: five steps, `review.csv`, its own `report.md`, `apply`, `sample` and `--dry-run`.
+> Run `connector-kit scenarios` for the current state of every part.
 
 ## Idea
 
@@ -65,7 +65,8 @@ test suite:
 - **`engine/`**: runs the steps of a recipe in order. Each step writes into `work_dir/<step>/`. Its cache key chains
   the spec hash (parameters and the content of every file the spec points to, output and work dirs excluded), the
   run mode, the step name and version, and the previous step's key. A rerun skips steps whose key is unchanged; a
-  failed step leaves no key. At the end it writes `report.md` (the recipe may render its own).
+  failed step leaves no key. A step marked `always` runs every time (its files live outside the work dir, a
+  person may have moved them). At the end it writes `report.md` (the recipe may render its own).
 - **`kit.py`**: `Kit.from_file()` reads YAML, picks the recipe by `scenario`, validates with Pydantic (an unknown
   key is an error that names the key), resolves paths against the spec file. `check()` validates files and parts
   with no network; `run()`, `sample(n)`, `dry_run()`, `apply(review)`.
@@ -81,10 +82,30 @@ YAML holds parameters only: no steps, no expressions. The steps are the recipe's
 A Shopify product import CSV in; the same CSV out with `Product category`, `Type` and `Tags` filled, plus
 `review.csv` (what a person must check, with both model answers and the reason) and `report.md`.
 
-1. `formats`: read the CSV, one record per product.
-2. `trees`: candidates by embeddings for every product, a cut of the taxonomy by branch votes.
-3. `models`: one enricher job per model, the cut as the value list.
-4. `consensus` on the category: agreement inside the cut is accepted; everything else goes to review.
-5. `Type`, `Tags`: from the preferred model.
-6. `formats`: write the CSV, `review.csv`, `report.md`.
-7. `apply` (separate command): move a worked review sheet into the final CSV, checked against the full tree.
+Steps, each in its own folder of the work dir:
+
+1. `read` (`formats`): the CSV, one record per product. A product whose three target cells are all filled is
+   skipped unless `overwrite: true`; otherwise only empty cells are written. The description loses its HTML and is
+   cut to `body_max_words`.
+2. `candidates` (`trees`): the top-1 node per product by embeddings, then the cut: branches at `cut.level` with
+   at least `cut.min_votes` votes, plus `cut.include`. An empty cut is a config error that says what to change.
+   The taxonomy file's version must match `taxonomy.version`.
+3. `models`: one enricher job per model with the fields `category` (enum over the cut, escape `Other`), `type`
+   and `tags`; the instructions are a fixed text plus `labeling_rules`. Jobs live in `work_dir/jobs/<model>/`,
+   outside the step folder, so the enricher's own resume survives reruns: a sample before a run, or a rerun after a
+   change, never pays twice for a finished row. A new cut makes pileorder stop and say so; `pileorder.force: true`
+   redoes those rows.
+4. `decide` (`consensus`, `trees`): all models agree on a value in the cut, the category is written; anything else
+   goes to review with a reason (`disagree`, `other_one`, `other_all`, `invalid`), prefilled with the preferred
+   model's answer when it is a valid category, with a hint when an answer is valid in the full taxonomy but outside
+   the cut. `Type` and `Tags` come from the preferred model when its answer passed every check.
+5. `write` (`formats`, always runs): the CSV with only the decided cells changed, and `review.csv`
+   (`handle, title, field, <one column per model>, prefilled, reason, hint, final`). A sample writes to
+   `out/sample/`, a dry run writes nothing.
+
+`report.md`: rows and products read, skipped, the cut, what was written and why categories went to review, tokens
+and cost per model with the cost per 1,000 products (a sample adds a projection for the whole file), versions.
+
+`apply` (separate command): takes the CSV of the last run and a worked `review.csv`: `final`, or `prefilled` when
+`final` is empty, `-` to leave the cell empty. Every value is checked against the full taxonomy; if one is not a
+category, nothing is written and the rows are listed. The result goes to `out/final/`.

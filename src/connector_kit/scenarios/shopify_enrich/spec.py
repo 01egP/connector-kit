@@ -37,6 +37,8 @@ class TagsSpec(Strict):
 
 class PileorderSpec(Strict):
     chunk_size: int = Field(6, ge=1)
+    force: bool = False
+    """Redo answers made with an earlier job config (a new cut, new rules). Off: pileorder stops and says so."""
 
 
 class ShopifyEnrichSpec(ConnectorSpec):

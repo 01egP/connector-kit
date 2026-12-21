@@ -22,7 +22,7 @@ def test_scenarios_lists_state() -> None:
     for title in ("scenarios:", "capabilities:", "formats:", "enrichers:", "embedders:"):
         assert title in out
     assert "shopify_enrich" in out and "supplier_to_shopify" in out
-    assert "spec ready, run 0.1" in out
+    assert "spec ready" not in out
     assert "planned for a later version" in out
 
 
@@ -30,7 +30,7 @@ def test_check_ok_with_notes(shopify_spec: Path) -> None:
     result = runner.invoke(app, ["check", "-c", str(shopify_spec)])
     assert result.exit_code == 0, result.output
     assert "spec is valid" in result.output
-    assert "note: scenario 'shopify_enrich' is not runnable yet" in result.output
+    assert "note:" not in result.output
 
 
 def test_config_error_exit_code(shopify_spec: Path) -> None:
@@ -40,10 +40,10 @@ def test_config_error_exit_code(shopify_spec: Path) -> None:
     assert "colour: unknown key" in result.output
 
 
-def test_not_yet_available_is_a_config_error(shopify_spec: Path) -> None:
+def test_a_bad_taxonomy_file_is_a_config_error(shopify_spec: Path) -> None:
     result = runner.invoke(app, ["run", "-c", str(shopify_spec)])
     assert result.exit_code == 1
-    assert "planned for 0.1" in result.output
+    assert "taxonomy.file" in result.output
 
 
 def test_run_and_sample_on_the_toy_recipe(toy: Path) -> None:

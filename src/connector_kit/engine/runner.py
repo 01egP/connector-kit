@@ -79,7 +79,7 @@ def run_recipe(
     for step in steps:
         key = step_key(key, step.name, step.version)
         step_dir = work_dir / step.name
-        result = _cached(step_dir, key)
+        result = None if step.always else _cached(step_dir, key)
         skipped = result is not None
         if result is None:
             if step_dir.exists():
