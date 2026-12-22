@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 
 from connector_kit.core import FieldRequest, ValueList
@@ -19,12 +20,15 @@ BODY = "Description"
 """The long text column: HTML is stripped and it is cut to `body_max_words`."""
 
 TYPE_MAX_WORDS = 4
-TAG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9 -]*"
-"""One tag: ASCII letters, digits, spaces and hyphens (Shopify tags take no commas and no accented letters)."""
+TAG_MAX_CHARS = 255
+"""Shopify's limit for one product tag."""
 
 _TAG = re.compile(r"<[^>]*>")
 _BLOCK = re.compile(r"<\s*(br|/p|/div|/li|/h[1-6])\b[^>]*>", re.IGNORECASE)
 _SPACE = re.compile(r"\s+")
+_BROKEN_NUMBER = re.compile(r"\d\s*[.,/]\s*\d")
+_TAG_JOINERS = re.compile(r"[,;/&|_]")
+_APOSTROPHES = re.compile(r"['\u2019]")
 
 BASE_INSTRUCTIONS = """\
 Each unit is one product from an online store's product list: its title and, when present, the vendor and the start
@@ -38,7 +42,8 @@ type: the product type a shopper would search for, one to four words, singular, 
 (for example "Refrigerator", "Running Shoe").
 
 tags: a few short tags for search and collections: material, use, audience, style. Letters, digits, spaces and
-hyphens only, no commas; do not repeat the vendor or the type as a tag."""
+hyphens only, no commas. Leave out a tag that needs a decimal point or another symbol (such as 3.5 GHz); never drop or
+replace the symbol to make it fit. Do not repeat the vendor or the type as a tag."""
 
 
 def clean(text: str, max_words: int | None = None) -> str:
@@ -82,17 +87,37 @@ def requests(values: ValueList, max_tags: int) -> Sequence[FieldRequest]:
             TAGS,
             "list",
             max_items=max_tags,
-            pattern=TAG_PATTERN,
             description=f"Up to {max_tags} short tags: letters, digits, spaces and hyphens.",
         ),
     )
 
 
+def clean_tag(text: str) -> str:
+    """One tag by Shopify's rule (letters, digits, hyphens; spaces between words), or "" when it cannot be one.
+
+    Accents on Latin letters are removed, joining symbols become spaces, apostrophes go. A tag whose meaning would
+    change without its symbol (3.5 GHz, C++, 50%) is refused, not altered.
+    """
+    if _BROKEN_NUMBER.search(text):
+        return ""
+    text = _APOSTROPHES.sub("", _TAG_JOINERS.sub(" ", text))
+    text = _SPACE.sub(" ", "".join(_plain_letter(c) for c in unicodedata.normalize("NFC", text))).strip(" -")
+    if len(text) > TAG_MAX_CHARS or not all(c.isalnum() or c in " -" or unicodedata.combining(c) for c in text):
+        return ""
+    return text
+
+
+def _plain_letter(char: str) -> str:
+    """A Latin letter without its accent; any other character as it is (other alphabets keep their letters)."""
+    base = unicodedata.normalize("NFD", char)[0]
+    return base if base.isascii() and base.isalpha() else char
+
+
 def tags_cell(items: Sequence[str], max_items: int) -> str:
-    """Tags as one Shopify cell: `a, b, c`, duplicates (case ignored) and empty items dropped, at most `max_items`."""
+    """Tags as one Shopify cell: `a, b, c`; unusable tags and duplicates (case ignored) dropped, at most `max_items`."""
     seen: dict[str, str] = {}
     for item in items:
-        tag = _SPACE.sub(" ", item.replace(",", " ")).strip()
+        tag = clean_tag(item)
         if tag and tag.casefold() not in seen:
             seen[tag.casefold()] = tag
     return ", ".join(list(seen.values())[:max_items])

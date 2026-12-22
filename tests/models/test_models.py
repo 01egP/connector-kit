@@ -115,10 +115,12 @@ def test_sample_and_dry_run_and_force(tmp_path: Path) -> None:
     stub(job).run(job, RunMode.SAMPLE, sample_n=3)
     stub(job).run(job, RunMode.DRY_RUN)
     stub(job, force=True).run(job, RunMode.RUN)
+    stub(job, force=True).run(job, RunMode.DRY_RUN)
     assert calls(job) == [
         "scan -c job.yaml", "sample --n 3 -c job.yaml", "export -c job.yaml",
         "scan -c job.yaml", "run --dry-run -c job.yaml",
         "scan -c job.yaml", "run --force -c job.yaml", "export -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --force -c job.yaml",
     ]
 
 
