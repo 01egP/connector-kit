@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from connector_kit.capabilities.models.answers import answer
 from connector_kit.capabilities.models.job import read_meta, write_meta
-from connector_kit.core import Answers, FieldRequest, Records, RunError, RunMode, Usage
+from connector_kit.core import Answers, FieldRequest, LastRun, Records, RunError, RunMode, Usage
 
 RUNS = "runs.json"
 
@@ -80,4 +80,11 @@ class FakeEnricher:
                 if isinstance(raw, Say):
                     raw, flags = raw.value, raw.flags
                 items.append(answer(request, rid, raw, flags))
-        return Answers(self.name, tuple(items)), (self.usage if done else Usage(self.name))
+        return Answers(self.name, tuple(items)), (self._usage(job_dir) if done else Usage(self.name))
+
+    def _usage(self, job_dir: Path) -> Usage:
+        """The scripted usage; unless it says otherwise, all of it was spent by the last run."""
+        if self.usage.last_run is not None:
+            return self.usage
+        last = self.runs(job_dir)[-1]["done"]
+        return replace(self.usage, last_run=LastRun(len(last), self.usage.cost_usd))  # type: ignore[arg-type]

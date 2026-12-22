@@ -127,8 +127,16 @@ class Answers:
 
 
 @dataclass(frozen=True)
+class LastRun:
+    """The latest run of one source on its own: how many records it answered and what that cost."""
+
+    records: int
+    cost_usd: Decimal | None = None
+
+
+@dataclass(frozen=True)
 class Usage:
-    """Tokens and cost spent by one source.
+    """Tokens and cost spent by one source, earlier runs included; `last_run` is the latest run alone.
 
     `cost_usd` is an exact decimal, never a float; None when the source cannot price it ("price unknown", not zero).
     """
@@ -137,6 +145,7 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: Decimal | None = None
+    last_run: LastRun | None = None
 
 
 class VerdictState(str, Enum):

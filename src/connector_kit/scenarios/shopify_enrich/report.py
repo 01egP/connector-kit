@@ -30,6 +30,19 @@ def _total(usage: tuple[Usage, ...]) -> Decimal | None:
     return sum((c for c in costs if c is not None), Decimal(0))
 
 
+def _per_product(usage: tuple[Usage, ...]) -> Decimal | None:
+    """What one product cost in the last run of every model; None when a run answered nothing or has no price.
+
+    Not the total over the products: the total also holds earlier samples and runs of the same products.
+    """
+    total = Decimal(0)
+    for u in usage:
+        if u.last_run is None or not u.last_run.records or u.last_run.cost_usd is None:
+            return None
+        total += u.last_run.cost_usd / u.last_run.records
+    return total if usage else None
+
+
 def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
     steps: Mapping[str, StepResult] = {s.result.step: s.result for s in report.steps}
     skipped = [s.result.step for s in report.steps if s.skipped]
@@ -129,17 +142,19 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
         total = _total(usage)
         lines.append(f"| total | {sum(u.input_tokens for u in usage)} | {sum(u.output_tokens for u in usage)} | "
                      f"{_cost(total)} |")
-        decided = dec.counts.get("decided", 0) if dec is not None else 0
-        lines.append("")
-        if total is not None and decided:
-            per_product = total / decided
-            lines.append(f"Per 1,000 products: {_cost(per_product * 1000)}.")
+        lines += ["", "The table is what each model's job has spent so far, as pileorder counts it, "
+                      "earlier runs included."]
+        per_product = _per_product(usage)
+        if per_product is not None:
+            answered = sorted({u.last_run.records for u in usage if u.last_run})
+            lines.append("")
+            lines.append(f"Per 1,000 products, by the last run alone ({' / '.join(map(str, answered))} products "
+                         f"answered): {_cost(per_product * 1000)}.")
             if report.mode == "sample":
                 whole = count("read", "to_enrich")
                 lines.append(f"Projection for the whole file ({whole} products to enrich): {_cost(per_product * whole)}.")
-                lines.append("The projection is usually too high: the first requests of a job pay the full price of the "
-                             "long shared prompt, later ones may get it from the provider's cache.")
-        lines.append("Cost is what each model's job has spent so far, as pileorder counts it, earlier runs included.")
+            lines.append("On a small file this is usually too high: the first requests of a run pay the full price "
+                         "of the long shared prompt, later ones may get it from the provider's cache.")
 
     write = steps.get("write")
     if write is not None and write.files:

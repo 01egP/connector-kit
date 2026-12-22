@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from connector_kit.capabilities.models import FakeEnricher, Say
 from connector_kit.capabilities.trees import load_shopify
 from connector_kit.cli import app
-from connector_kit.core import Answer, Answers, ConfigError, RunError, Usage
+from connector_kit.core import Answer, Answers, ConfigError, LastRun, RunError, Usage
 from connector_kit.kit import Kit
 from connector_kit.scenarios.shopify_enrich import steps
 from connector_kit.scenarios.shopify_enrich.decide import OUTSIDE_CUT, Product, decide
@@ -148,7 +148,7 @@ def test_full_run_writes_csv_review_and_report(connector: Path) -> None:
     assert "| Type | 4 | 3 left empty |" in md
     assert "| disagree | 1 |" in md and "| other_all | 1 |" in md and "| invalid | 2 |" in md
     assert "| total | 200 | 40 | $0.0500 |" in md
-    assert "Per 1,000 products: $7.1429." in md
+    assert "Per 1,000 products, by the last run alone (7 products answered): $7.1429." in md
     assert "- pileorder: " in md and "- embedder: fake mxbai-embed-large" in md
 
 
@@ -174,6 +174,29 @@ def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path) -> None:
     assert len(BUILT) == 2  # no enricher built on the rerun
 
 
+@pytest.mark.parametrize(
+    ("last_run", "line"),
+    [
+        (LastRun(5, Decimal("0.010")), "(5 products answered): $4.0000."),
+        (LastRun(0, Decimal(0)), None),  # everything was answered before: this run says nothing about the price
+        (LastRun(5, None), None),
+        (None, None),
+    ],
+)
+def test_price_per_1000_ignores_earlier_runs(
+    connector: Path, monkeypatch: pytest.MonkeyPatch, last_run: LastRun | None, line: str | None
+) -> None:
+    class Paid(FakeEnricher):
+        def _usage(self, job_dir: Path) -> Usage:
+            return Usage(self.name, 100, 20, Decimal("0.500"), last_run)
+
+    monkeypatch.setattr(steps, "make_enricher", lambda model, spec: Paid(model.name, SCRIPTS[model.name]))
+    Kit.from_file(connector).run()
+    md = (connector.parent / "out" / "report.md").read_text()
+    assert "| total | 200 | 40 | $1.0000 |" in md
+    assert (line in md) if line else ("Per 1,000 products" not in md)
+
+
 def test_sample_decides_only_the_sample(connector: Path) -> None:
     Kit.from_file(connector).sample(2)
     out = connector.parent / "out" / "sample"
@@ -183,7 +206,7 @@ def test_sample_decides_only_the_sample(connector: Path) -> None:
     md = (connector.parent / "out" / "report.md").read_text()
     assert "Products decided: 2 (the sample" in md
     assert "Projection for the whole file (7 products to enrich): $0.1750." in md
-    assert "The projection is usually too high" in md
+    assert "On a small file this is usually too high" in md
 
 
 def test_dry_run_writes_no_output(connector: Path) -> None:

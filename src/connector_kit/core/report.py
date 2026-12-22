@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from connector_kit.core.types import Usage
+from connector_kit.core.types import LastRun, Usage
 
 
 @dataclass(frozen=True)
@@ -40,17 +40,28 @@ class StepResult:
 
 def _usage_json(u: Usage) -> dict[str, Any]:
     data = asdict(u)
-    data["cost_usd"] = None if u.cost_usd is None else format(u.cost_usd, "f")
+    data["cost_usd"] = _money_json(u.cost_usd)
+    if u.last_run is not None:
+        data["last_run"]["cost_usd"] = _money_json(u.last_run.cost_usd)
     return data
 
 
+def _money_json(value: Decimal | None) -> str | None:
+    return None if value is None else format(value, "f")
+
+
+def _money(value: Any) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
+
+
 def _usage_from_json(data: Mapping[str, Any]) -> Usage:
-    cost = data.get("cost_usd")
+    last = data.get("last_run")
     return Usage(
         source=data["source"],
         input_tokens=int(data.get("input_tokens", 0)),
         output_tokens=int(data.get("output_tokens", 0)),
-        cost_usd=None if cost is None else Decimal(str(cost)),
+        cost_usd=_money(data.get("cost_usd")),
+        last_run=None if last is None else LastRun(int(last["records"]), _money(last.get("cost_usd"))),
     )
 
 
@@ -73,7 +84,7 @@ class RunReport:
     report_path: str | None = None
 
     def usage(self) -> tuple[Usage, ...]:
-        """Usage summed per source over all steps."""
+        """Usage summed per source over all steps; `last_run` is the one of the latest step that has it."""
         totals: dict[str, Usage] = {}
         for run in self.steps:
             for u in run.result.usage:
@@ -83,7 +94,8 @@ class RunReport:
                     continue
                 cost = None if prev.cost_usd is None or u.cost_usd is None else prev.cost_usd + u.cost_usd
                 totals[u.source] = Usage(
-                    u.source, prev.input_tokens + u.input_tokens, prev.output_tokens + u.output_tokens, cost
+                    u.source, prev.input_tokens + u.input_tokens, prev.output_tokens + u.output_tokens, cost,
+                    u.last_run or prev.last_run,
                 )
         return tuple(totals.values())
 

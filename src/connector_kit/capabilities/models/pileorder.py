@@ -3,7 +3,8 @@
 The job folder holds `rows.csv` (id + text columns), `values_<field>.txt` for each enum, `job.yaml` and pileorder's
 own state, so a rerun resumes and never pays twice for a finished row. A run is `scan`, then `run` or `sample`,
 then `export`, which writes `out/results.jsonl` (values with their real types) and `out/review.csv` (one line
-per failed check); `status --json` gives the tokens and the cost, priced by pileorder itself (None when the model has no price).
+per failed check); `status --json` gives the tokens and the cost, in total and for the last run
+alone, priced by pileorder itself (None when the model has no price).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from connector_kit.capabilities.models.job import (
     values_file,
     write_meta,
 )
-from connector_kit.core import Answers, FieldRequest, Records, RunError, RunMode, Usage
+from connector_kit.core import Answers, FieldRequest, LastRun, Records, RunError, RunMode, Usage
 
 ROWS = "rows.csv"
 JOB = "job.yaml"
@@ -165,15 +166,20 @@ class PileorderEnricher:
         try:
             doc = json.loads(self._call(job_dir, ["status", "--json"]))
             spent = doc["spent"]
-            cost = spent.get("cost_usd")
+            last = doc.get("last_run")
             return Usage(
                 self.name,
                 int(spent["input_tokens"]),
                 int(spent["output_tokens"]),
-                None if cost is None else Decimal(str(cost)),
+                _money(spent.get("cost_usd")),
+                None if last is None else LastRun(int(last["done"]), _money(last.get("cost_usd"))),
             )
         except (ValueError, KeyError, TypeError, InvalidOperation) as e:
             raise RunError(f"pileorder status --json for model '{self.name}' gave an unexpected answer: {e}") from None
+
+
+def _money(value: Any) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
 
 
 def default_command() -> tuple[str, ...]:

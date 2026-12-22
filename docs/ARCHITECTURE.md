@@ -2,7 +2,7 @@
 
 How the kit is shaped: levels, sockets, the engine and where planned parts plug in.
 
-> **Status (0.1 in progress).** Built: the frame. `core` (types, sockets, registries, errors), the spec base
+> **Status: 0.1.** Built: the frame. `core` (types, sockets, registries, errors), the spec base
 > and `Kit` (YAML compiled into a frozen spec, unknown keys rejected), the `engine` (steps, work dir,
 > skip by hash, report), the CLI (`check`, `run`, `sample`, `apply`, `scenarios`), `run_connector()`, and the
 > import contracts. Capabilities: `trees` (taxonomy loading, embedders `ollama` and `fake`, a cached node
@@ -16,7 +16,7 @@ How the kit is shaped: levels, sockets, the engine and where planned parts plug 
 ## Idea
 
 A connector moves the same data from one system's format to another's. It is a part plugged into someone
-else's pipeline (n8n, cron, a script): no UI, no scheduler, no storage of its own. A connector for one client is a
+else's pipeline (n8n, cron, a script): no UI, no scheduler, no storage of its own. A connector for one pair of systems is a
 **recipe** (code) plus a **spec** (YAML parameters), built from independent **capabilities**.
 
 The whole frame is built in 0.1; only what the first recipe needs is filled. Every planned part is registered by
@@ -75,7 +75,7 @@ test suite:
 ## Spec
 
 YAML holds parameters only: no steps, no expressions. The steps are the recipe's code. Example for
-`shopify_enrich`: [tests/data/shopify_enrich.yaml](../tests/data/shopify_enrich.yaml).
+`shopify_enrich`: [examples/uci837/connector.yaml](../examples/uci837/connector.yaml).
 
 ## Recipe `shopify_enrich` (0.1)
 
@@ -106,7 +106,9 @@ Steps, each in its own folder of the work dir:
    `out/sample/`, a dry run writes nothing.
 
 `report.md`: rows and products read, skipped, the cut, what was written and why categories went to review, tokens
-and cost per model with the cost per 1,000 products (a sample adds a projection for the whole file), versions.
+and cost per model, versions. The table shows everything the jobs have spent, earlier runs included; the cost per
+1,000 products (and, on a sample, the projection for the whole file) is taken from the last run alone, and left out
+when that run had nothing new to answer.
 
 `apply` (separate command): takes the CSV of the last run and a worked `review.csv`: `final`, or `prefilled` when
 `final` is empty, `-` to leave the cell empty. Every value is checked against the full taxonomy; if one is not a

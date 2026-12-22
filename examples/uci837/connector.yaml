@@ -1,0 +1,17 @@
+# Fill category, type and tags for 100 product titles. Paths are relative to this file.
+scenario: shopify_enrich
+input: ./products_export.csv
+output_dir: ./out
+taxonomy:
+  file: ./data/categories.en.json.gz   # download it first, see the README of this folder
+  version: "2026-08"
+embedder: {provider: ollama, model: mxbai-embed-large, url: http://127.0.0.1:11434}
+cut: {level: 2, min_votes: 2, include: []}
+models:
+  - {name: gpt-6-luna, reasoning_effort: low}
+  - {name: gpt-6-sol, reasoning_effort: low}
+prefer: gpt-6-sol
+text_columns: [Title]
+labeling_rules: ./labeling_rules.md
+tags: {max_items: 5}
+pileorder: {chunk_size: 6}
