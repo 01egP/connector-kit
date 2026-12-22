@@ -8,7 +8,7 @@ and a model code. The connector fills `Product category` (Shopify product taxono
 | `products_export.csv` | the input: 100 titles in the Shopify product CSV layout |
 | `connector.yaml` | the spec |
 | `labeling_rules.md` | how borderline products should be labelled |
-| `gold.csv` | the right category id for each product, checked by hand |
+| `gold.csv` | the reference category id for each product: proposed by keyword rules, reviewed with AI help, approved by the author |
 | `score.py` | compares a run with `gold.csv` |
 | `result/` | the output of the measured run: the filled CSV and the review sheet |
 
@@ -62,7 +62,7 @@ earlier run of the same input wrote 92 categories, all correct, and sent 8 to re
 - The set is narrow (ten kinds of products), and `labeling_rules.md` was written while labelling this same set. Expect
   lower numbers on a wide price list full of abbreviations; measure on your own products before trusting it.
 - Only the category is scored. `Type` and `Tags` have no gold labels here.
-- "Correct" means the exact taxonomy node, not a parent or a neighbour.
+- "Correct" means the same taxonomy node as in `gold.csv`, not a parent or a neighbour.
 
 ## Source and license
 
@@ -72,6 +72,6 @@ Repository, <https://doi.org/10.24432/C5M91Z>, licensed under
 
 Changes: 100 of the 35,311 titles were picked (ten per category of the dataset, harder cases included on purpose) and
 put into the Shopify CSV layout with `p-<product id>` as the handle; the other columns of the dataset were left out.
-The Shopify categories in `gold.csv` were added by the author of this repository.
+The Shopify categories in `gold.csv` are not part of the dataset; they were added for this example.
 
 Category names and ids: [Shopify product taxonomy](https://github.com/Shopify/product-taxonomy), MIT, version 2026-08.
