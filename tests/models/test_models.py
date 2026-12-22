@@ -22,7 +22,7 @@ from connector_kit.capabilities.models import (
     default_command,
     read_meta,
 )
-from connector_kit.core import ConfigError, FieldRequest, Record, Records, RunError, RunMode, Usage, ValueList
+from connector_kit.core import ConfigError, FieldRequest, LastRun, Record, Records, RunError, RunMode, Usage, ValueList
 
 STUB = Path(__file__).with_name("stub_pileorder.py")
 
@@ -52,7 +52,8 @@ def script(job: Path, results: list[dict], review: str = "id,source,field,value,
            cost: str | None = "0.0123") -> None:
     (job / "stub_results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in results))
     (job / "stub_review.csv").write_text(review)
-    status = {"spent": {"input_tokens": 1200, "output_tokens": 80, "cost_usd": cost, "prices_as_of": "2026-12-01"}}
+    status = {"spent": {"input_tokens": 1200, "output_tokens": 80, "cost_usd": cost, "prices_as_of": "2026-12-01"},
+              "last_run": {"id": 2, "done": 3, "cost_usd": None if cost is None else "0.0041"}}
     (job / "stub_status.json").write_text(json.dumps(status))
 
 
@@ -175,7 +176,7 @@ def test_collect_reads_answers_flags_and_cost(tmp_path: Path) -> None:
     assert hat_tags is not None and hat_tags.value == ("wool", "winter")
     kettle_tags = answers.get("kettle", "tags")
     assert kettle_tags is not None and kettle_tags.value == ()
-    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"))
+    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041")))
     assert calls(job)[-1] == "status --json -c job.yaml"
 
 
