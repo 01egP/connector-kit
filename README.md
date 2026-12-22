@@ -23,8 +23,9 @@ Cells that are already filled are not touched, and every row that did not change
 
 ## Demo: 100 product titles
 
-[`examples/uci837/`](examples/uci837/) is a complete job on an open dataset, with the right categories checked by
-hand. Models `gpt-6-luna` and `gpt-6-sol` (`reasoning_effort: low`), December 2026:
+[`examples/uci837/`](https://github.com/01egP/connector-kit/tree/main/examples/uci837) is a complete job on an open
+dataset, with a reference category for every product (labelled with AI help, approved by the author). Models
+`gpt-6-luna` and `gpt-6-sol` (`reasoning_effort: low`), December 2026:
 
 | | |
 |---|---|
@@ -36,6 +37,32 @@ hand. Models `gpt-6-luna` and `gpt-6-sol` (`reasoning_effort: low`), December 20
 This is a narrow set with labeling rules written for it, so treat it as a demo and not as a promise for your price
 list. A large part of the cost is the long shared prompt at the start of a run, so it should not grow in
 proportion to the number of products; that has not been measured on a large file.
+
+### A harder price list
+
+The same two models on 100 rows of a real, wide price list full of abbreviations (electrical, hand and power tools,
+lighting, safety gear), compared with reference categories fixed before the run. The data is not in this repository:
+
+| | |
+|---|---|
+| Category written | 65 of 100: 55 match the reference, **10 differ and were not flagged** |
+| Sent to review | 35, the prefilled suggestion matches in 14 |
+| Cost of the run | $0.26 for the 100 products, both models |
+
+The reference was labelled with AI help from the same abbreviated text, so read this as agreement with those labels,
+not as verified accuracy. Some of the 10 are clear errors, others are a question of level or style. In 4 of them the
+reference category was not on the short list the models chose from; `cut.include` adds the branches you know you need.
+On a list like that expect results closer to this than to the demo, and check a sample of the written categories
+before you import them.
+
+## Install
+
+```bash
+uv tool install connector-kit   # or: pipx install connector-kit
+```
+
+This gives you the `connector-kit` command; pileorder comes with it. The demo files are only in the repository, so to
+try the demo use the quick start below.
 
 ## Quick start
 
@@ -74,7 +101,7 @@ and cost). Finished rows are not paid for twice: a full run reuses the sample, a
 ## Your own products
 
 Export products from Shopify as CSV, copy `connector.yaml` next to the file and change `input`, `taxonomy.file` and
-`labeling_rules`. The keys you are most likely to need:
+`labeling_rules`. With the installed command, leave out `uv run`. The keys you are most likely to need:
 
 | key | meaning |
 |---|---|
@@ -125,4 +152,10 @@ uv run pytest
 uv run lint-imports
 ```
 
-The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The design is in [docs/ARCHITECTURE.md](https://github.com/01egP/connector-kit/blob/main/docs/ARCHITECTURE.md).
+
+## License
+
+[MIT](https://github.com/01egP/connector-kit/blob/main/LICENSE). The demo titles come from an open dataset under
+CC BY 4.0; the source and the changes are in the
+[README of the example](https://github.com/01egP/connector-kit/tree/main/examples/uci837#source-and-license).
