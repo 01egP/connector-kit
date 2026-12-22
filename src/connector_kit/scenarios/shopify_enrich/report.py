@@ -101,6 +101,14 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
             f"| Type | {dec.counts.get('type_filled', 0)} | {dec.counts.get('type_empty', 0)} left empty |",
             f"| Tags | {dec.counts.get('tags_filled', 0)} | {dec.counts.get('tags_empty', 0)} left empty |",
         ]
+        if dec.counts.get("tags_dropped"):
+            lines += [
+                "",
+                (
+                    f"Single tags dropped: {dec.counts['tags_dropped']} (Shopify tags take letters, digits and "
+                    "hyphens; a tag like `3.5 GHz` is left out, the product's other tags are kept)."
+                ),
+            ]
         if dec.reasons:
             lines += ["", "Why a category went to review:", "", "| reason | products | meaning |", "|---|---|---|"]
             for reason in REASONS:
@@ -129,6 +137,8 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
             if report.mode == "sample":
                 whole = count("read", "to_enrich")
                 lines.append(f"Projection for the whole file ({whole} products to enrich): {_cost(per_product * whole)}.")
+                lines.append("The projection is usually too high: the first requests of a job pay the full price of the "
+                             "long shared prompt, later ones may get it from the provider's cache.")
         lines.append("Cost is what each model's job has spent so far, as pileorder counts it, earlier runs included.")
 
     write = steps.get("write")

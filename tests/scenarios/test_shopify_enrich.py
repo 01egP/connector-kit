@@ -18,7 +18,13 @@ from connector_kit.core import Answer, Answers, ConfigError, RunError, Usage
 from connector_kit.kit import Kit
 from connector_kit.scenarios.shopify_enrich import steps
 from connector_kit.scenarios.shopify_enrich.decide import OUTSIDE_CUT, Product, decide
-from connector_kit.scenarios.shopify_enrich.texts import clean, instructions, tags_cell
+from connector_kit.scenarios.shopify_enrich.texts import (
+    clean,
+    clean_tag,
+    instructions,
+    requests,
+    tags_cell,
+)
 from tests.conftest import write_spec
 from tests.trees.conftest import release, write_release
 
@@ -57,7 +63,7 @@ SCRIPTS = {
         "dish": {"category": DISH, "type": "Dishwasher"},
         "hose": {"category": HOSE},
         "tv": {"category": "Other"},
-        "phone": {"category": PHONE, "type": "Phone", "tags": ["mobile"]},
+        "phone": {"category": PHONE, "type": "Phone", "tags": ["mobile", "3.5 GHz", "Café"]},
         "spare": {"category": FRIDGE},
     },
 }
@@ -111,6 +117,7 @@ def test_full_run_writes_csv_review_and_report(connector: Path) -> None:
         assert got[handle]["Product Category"] == ""
     assert got["micro"]["Type"] == "Microwave" and got["micro"]["Tags"] == ""
     assert got["phone"]["Product Category"] == PHONE and got["phone"]["Type"] == "Phone"
+    assert got["phone"]["Tags"] == "mobile, Cafe"  # one unusable tag does not empty the cell
     assert got["done"]["Type"] == "Y"
     text = (out / "products_export.csv").read_bytes().decode()
     assert "fridge,,,,,,,F-2\r\n" in text and "done,Refrigerators,,,X,Y,Z,X-1\r\n" in text
@@ -133,6 +140,7 @@ def test_full_run_writes_csv_review_and_report(connector: Path) -> None:
     assert review["micro"]["title"] == "Microwave Ovens" and review["micro"]["field"] == "Product category"
 
     md = (out / "report.md").read_text()
+    assert "Single tags dropped: 1 (" in md
     assert "- rows read: 9, products: 8" in md
     assert "- skipped, all three cells already filled: 1" in md
     assert "Kitchen Appliances (" in md
@@ -175,6 +183,7 @@ def test_sample_decides_only_the_sample(connector: Path) -> None:
     md = (connector.parent / "out" / "report.md").read_text()
     assert "Products decided: 2 (the sample" in md
     assert "Projection for the whole file (7 products to enrich): $0.1750." in md
+    assert "The projection is usually too high" in md
 
 
 def test_dry_run_writes_no_output(connector: Path) -> None:
@@ -285,3 +294,38 @@ def test_texts() -> None:
     assert tags_cell(["a, b", "A b", " ", "c"], 5) == "a b, c"
     assert instructions(None).startswith("Each unit is one product")
     assert instructions("Shoes are Footwear.").endswith("Shoes are Footwear.")
+
+
+@pytest.mark.parametrize(
+    ("raw", "tag"),
+    [
+        ("4K Ultra HD", "4K Ultra HD"),
+        ("built-in", "built-in"),
+        ("black & white", "black white"),
+        ("4K/UHD", "4K UHD"),
+        ("men's", "mens"),
+        ("K\u00fcche", "Kuche"),
+        ("Ku\u0308che", "Kuche"),
+        ("\u0447\u0430\u0439\u043d\u0438\u043a", "\u0447\u0430\u0439\u043d\u0438\u043a"),
+        ("3.5 GHz", ""),
+        ("13,75 cm", ""),
+        ("1/2 inch", ""),
+        ("C++", ""),
+        ("50%", ""),
+        (" - ", ""),
+        ("x" * 256, ""),
+    ],
+)
+def test_clean_tag(raw: str, tag: str) -> None:
+    assert clean_tag(raw) == tag
+
+
+def test_one_bad_tag_does_not_take_the_list_with_it() -> None:
+    assert tags_cell(["AMD", "2.8 GHz", "16 MB cache"], 2) == "AMD, 16 MB cache"
+
+
+def test_models_get_no_tag_pattern() -> None:
+    from connector_kit.core import ValueList
+
+    tags = next(r for r in requests(ValueList("categories", ("A",)), 5) if r.name == "tags")
+    assert tags.pattern is None

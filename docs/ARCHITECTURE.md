@@ -98,7 +98,9 @@ Steps, each in its own folder of the work dir:
 4. `decide` (`consensus`, `trees`): all models agree on a value in the cut, the category is written; anything else
    goes to review with a reason (`disagree`, `other_one`, `other_all`, `invalid`), prefilled with the preferred
    model's answer when it is a valid category, with a hint when an answer is valid in the full taxonomy but outside
-   the cut. `Type` and `Tags` come from the preferred model when its answer passed every check.
+   the cut. `Type` and `Tags` come from the preferred model when its answer passed every check. Tags are
+   cleaned one by one to Shopify's rule (letters, digits, hyphens): accents are removed, a tag that needs a symbol
+   (`3.5 GHz`) is dropped and counted in the report, the other tags stay.
 5. `write` (`formats`, always runs): the CSV with only the decided cells changed, and `review.csv`
    (`handle, title, field, <one column per model>, prefilled, reason, hint, final`). A sample writes to
    `out/sample/`, a dry run writes nothing.

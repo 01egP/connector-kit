@@ -108,12 +108,13 @@ class PileorderEnricher:
     # run
 
     def run(self, job_dir: Path, mode: RunMode, *, sample_n: int | None = None) -> None:
+        force = ["--force"] if self.force else []
         if mode is RunMode.SAMPLE:
             args = ["sample", "--n", str(sample_n or DEFAULT_SAMPLE)]
         elif mode is RunMode.DRY_RUN:
-            args = ["run", "--dry-run"]
+            args = ["run", "--dry-run", *force]
         else:
-            args = ["run", *(["--force"] if self.force else [])]
+            args = ["run", *force]
         self._call(job_dir, ["scan"])  # records new and changed rows; only those go back to the queue
         out = self._call(job_dir, args)
         (job_dir / f"{mode.value}.log").write_text(out, encoding="utf-8")

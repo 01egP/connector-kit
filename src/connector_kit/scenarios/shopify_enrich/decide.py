@@ -25,6 +25,7 @@ from connector_kit.scenarios.shopify_enrich.texts import (
     COLUMNS,
     TAGS,
     TYPE,
+    clean_tag,
     tags_cell,
 )
 
@@ -105,7 +106,9 @@ def decide(
                 out.counts["type_empty"] += 1
         if p.writable.get(TAGS, False):
             value = _clean_answer(preferred.get(p.id, TAGS))
-            cell = tags_cell(value, max_tags) if isinstance(value, tuple) else ""
+            items = value if isinstance(value, tuple) else ()
+            cell = tags_cell(items, max_tags)
+            out.counts["tags_dropped"] += sum(1 for i in items if not clean_tag(i))
             if cell:
                 changes[COLUMNS[TAGS]] = cell
                 out.counts["tags_filled"] += 1
