@@ -44,8 +44,8 @@ check(tree, answer, c).status                                          # "in_cut
 - `check(tree, value, cut=None) -> Lookup`: `in_cut`, `in_tree` (a valid node outside the cut) or `unknown`,
   with the resolved node (`id`, `path`).
 
-Defaults (`level=2`, `min_votes=2`, `mxbai-embed-large`) are the measured ones: on 100 hand-labelled products
-of an open price list (UCI 837) the cut kept every labelled node.
+Defaults (`level=2`, `min_votes=2`, `mxbai-embed-large`) are the measured ones: on 100 products of
+an open price list (UCI 837), labelled with AI help, the cut kept every reference node.
 
 ## Tests
 
