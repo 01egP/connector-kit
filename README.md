@@ -35,8 +35,8 @@ dataset, with a reference category for every product (labelled with AI help, app
 | Cost of the run | $0.34 for the 100 products, both models, by pileorder's price table |
 
 This is a narrow set with labeling rules written for it, so treat it as a demo and not as a promise for your price
-list. A large part of the cost is the long shared prompt at the start of a run, so it should not grow in
-proportion to the number of products; that has not been measured on a large file.
+list. A large part of the cost is the long shared prompt at the start of a run, so a small file costs more per
+product than a larger one (see the 800-product run below).
 
 ### A harder price list
 
@@ -54,6 +54,18 @@ not as verified accuracy. Some of the 10 are clear errors, others are a question
 reference category was not on the short list the models chose from; `cut.include` adds the branches you know you need.
 On a list like that expect results closer to this than to the demo, and check a sample of the written categories
 before you import them.
+
+A later run took 800 products from the same price list, 100 of them with a reference category:
+
+| | |
+|---|---|
+| Category written | 547 of 800 |
+| Sent to review | 253 of 800 |
+| The 100 with a reference | 54 match, **10 differ and were not flagged**, 36 sent to review |
+| Cost of the run | $0.91 for the 800 products, both models |
+
+That is $1.14 per 1,000 products. A run on 400 products came to $1.12 per 1,000, so between these two sizes the price
+per product did not fall any further. Files of 1,000 products and more have not been measured.
 
 ## Install
 
