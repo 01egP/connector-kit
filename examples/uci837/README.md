@@ -55,7 +55,7 @@ uv run python examples/uci837/score.py
 ```
 
 The first run, dry or not, also embeds the 14,606 taxonomy nodes locally, once: about five minutes on a laptop. Model answers vary a little from run to run: an
-earlier run of the same input wrote 92 categories, all correct, and sent 8 to review.
+earlier run of the same input wrote 92 categories, all matching the reference, and sent 8 to review.
 
 ## How to read the numbers
 
