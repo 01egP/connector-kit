@@ -29,8 +29,8 @@ dataset, with a reference category for every product (labelled with AI help, app
 
 | | |
 |---|---|
-| Category written | 95 of 100, all 95 correct |
-| Sent to review | 5, the prefilled suggestion correct in all 5 |
+| Category written | 95 of 100, all 95 match the reference |
+| Sent to review | 5, the prefilled suggestion matches in all 5 |
 | `Type` / `Tags` filled | 100 / 92 (not scored: no gold labels) |
 | Cost of the run | $0.34 for the 100 products, both models, by pileorder's price table |
 
