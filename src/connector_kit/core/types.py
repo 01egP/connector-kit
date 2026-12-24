@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from typing import Literal
@@ -164,7 +165,7 @@ class Verdict:
     field: str
     state: VerdictState
     chosen: AnswerValue = None
-    by_source: Mapping[str, AnswerValue] = field(default_factory=dict)
+    by_source: Mapping[str, AnswerValue] = dataclasses.field(default_factory=dict)
 
 
 @dataclass(frozen=True)

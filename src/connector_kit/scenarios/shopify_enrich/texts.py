@@ -64,7 +64,8 @@ def query_text(texts: Mapping[str, str]) -> str:
 def instructions(labeling_rules: str | None) -> str:
     if not labeling_rules or not labeling_rules.strip():
         return BASE_INSTRUCTIONS
-    return f"{BASE_INSTRUCTIONS}\n\nLabeling rules of this store (they win over the rules above):\n{labeling_rules.strip()}"
+    rules = labeling_rules.strip()
+    return f"{BASE_INSTRUCTIONS}\n\nLabeling rules of this store (they win over the rules above):\n{rules}"
 
 
 def requests(values: ValueList, max_tags: int) -> Sequence[FieldRequest]:

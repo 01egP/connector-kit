@@ -101,7 +101,8 @@ class NodeIndex:
         self.batch = batch
         self._ids = tree.ids()
         self._paths = [tree.node(i).path for i in self._ids]
-        self._fingerprint = hashlib.sha256("\n".join(f"{i}\t{p}" for i, p in zip(self._ids, self._paths)).encode()).hexdigest()[:16]
+        lines = "\n".join(f"{i}\t{p}" for i, p in zip(self._ids, self._paths, strict=True))
+        self._fingerprint = hashlib.sha256(lines.encode()).hexdigest()[:16]
         self._vectors = self._build(progress)
         self._queries: dict[str, np.ndarray] = {}
         self._query_file = (
@@ -142,9 +143,14 @@ class NodeIndex:
             rows = self._embed(self._paths[done : done + self.batch], "document")
             dim = dim or int(rows.shape[1])
             if rows.shape[1] != dim:
-                raise EmbedderError(f"embedder '{self.embedder.name}' changed its vector size: {rows.shape[1]} != {dim}")
+                raise EmbedderError(
+                    f"embedder '{self.embedder.name}' changed its vector size: {rows.shape[1]} != {dim}"
+                )
             done += rows.shape[0]
-            store.append(rows, {"rows": done, "dim": dim, "fingerprint": self._fingerprint, "embedder": self.embedder.name})
+            store.append(
+                rows,
+                {"rows": done, "dim": dim, "fingerprint": self._fingerprint, "embedder": self.embedder.name},
+            )
             if progress:
                 progress(done, total)
         assert dim is not None
@@ -169,7 +175,7 @@ class NodeIndex:
         """Normalized query vectors, embedding only texts not seen before."""
         keys = [_text_key(t) for t in texts]
         missing: dict[str, str] = {}
-        for key, text in zip(keys, texts):
+        for key, text in zip(keys, texts, strict=True):
             if key not in self._queries and key not in missing:
                 missing[key] = text
         items = list(missing.items())
@@ -178,11 +184,13 @@ class NodeIndex:
             rows = self._embed([t for _, t in chunk], "query")
             if rows.shape[1] != self.dim:
                 raise EmbedderError(f"query vectors have size {rows.shape[1]}, node vectors {self.dim}")
-            for (key, _), row in zip(chunk, rows):
+            for (key, _), row in zip(chunk, rows, strict=True):
                 self._queries[key] = row
             if self._query_file is not None:
                 self._query_keys.extend(k for k, _ in chunk)
-                self._query_file.append(rows, {"dim": self.dim, "embedder": self.embedder.name, "keys": self._query_keys})
+                self._query_file.append(
+                    rows, {"dim": self.dim, "embedder": self.embedder.name, "keys": self._query_keys}
+                )
         if not keys:
             return np.zeros((0, self.dim), dtype=np.float32)
         return np.vstack([self._queries[k] for k in keys])

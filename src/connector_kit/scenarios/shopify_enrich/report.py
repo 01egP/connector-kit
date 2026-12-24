@@ -152,7 +152,8 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
                          f"answered): {_cost(per_product * 1000)}.")
             if report.mode == "sample":
                 whole = count("read", "to_enrich")
-                lines.append(f"Projection for the whole file ({whole} products to enrich): {_cost(per_product * whole)}.")
+                projected = _cost(per_product * whole)
+                lines.append(f"Projection for the whole file ({whole} products to enrich): {projected}.")
             lines.append("On a small file this is usually too high: the first requests of a run pay the full price "
                          "of the long shared prompt, later ones may get it from the provider's cache.")
 

@@ -270,12 +270,12 @@ def test_overwrite_asks_for_every_product(connector: Path) -> None:
 
 def test_taxonomy_version_must_match(connector: Path) -> None:
     write_release(connector.parent / "categories.en.json.gz", release("2025-01"))
-    with pytest.raises(ConfigError, match="the spec says '2026-08', .* is '2025-01'"):
+    with pytest.raises(ConfigError, match=r"the spec says '2026-08', .* is '2025-01'"):
         Kit.from_file(connector).run()
 
 
 def test_an_empty_cut_is_a_config_error(connector: Path) -> None:
-    with pytest.raises(ConfigError, match="lower cut.min_votes"):
+    with pytest.raises(ConfigError, match=r"lower cut\.min_votes"):
         Kit.from_file(connector, {"cut": {"min_votes": 50}}).run()
 
 

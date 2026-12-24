@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from connector_kit.core import ConfigError, NotYetAvailable
 from connector_kit.kit import Kit, spec_hash
@@ -30,7 +31,7 @@ def test_example_spec_compiles_with_paths_resolved(shopify_spec: Path) -> None:
 
 def test_spec_is_frozen(shopify_spec: Path) -> None:
     spec = Kit.from_file(shopify_spec).spec
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         spec.overwrite = True  # type: ignore[misc]
 
 
@@ -109,7 +110,7 @@ def test_spec_hash_follows_parameters_and_file_content(shopify_spec: Path) -> No
 
 def test_check_reports_missing_files(shopify_spec: Path) -> None:
     (shopify_spec.parent / "categories.en.json.gz").unlink()
-    with pytest.raises(ConfigError, match="taxonomy.file: file not found"):
+    with pytest.raises(ConfigError, match=r"taxonomy\.file: file not found"):
         Kit.from_file(shopify_spec).check()
 
 

@@ -162,7 +162,11 @@ print(report.summary())
 uv sync
 uv run pytest
 uv run lint-imports
+uv run ruff check .      # linter
+uv run pyright           # types
 ```
+
+CI runs the linter, the type check and the tests on every pull request.
 
 The design is in [docs/ARCHITECTURE.md](https://github.com/01egP/connector-kit/blob/main/docs/ARCHITECTURE.md).
 

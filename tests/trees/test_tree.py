@@ -14,7 +14,11 @@ def test_load_shopify_reads_ids_paths_levels(tree: Tree) -> None:
     assert tree.version == "2026-08"
     fridge = tree.node("hg-1-1-1")
     assert fridge == Node(
-        "hg-1-1-1", "Refrigerators", "Home & Garden > Kitchen & Dining > Kitchen Appliances > Refrigerators", "hg-1-1", 3
+        "hg-1-1-1",
+        "Refrigerators",
+        "Home & Garden > Kitchen & Dining > Kitchen Appliances > Refrigerators",
+        "hg-1-1",
+        3,
     )
     assert tree.roots() == ["el", "hg"]
     assert tree.children("hg-1-1") == ["hg-1-1-1", "hg-1-1-2", "hg-1-1-3"]

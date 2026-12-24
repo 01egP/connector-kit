@@ -78,7 +78,12 @@ def test_write_changes_only_the_first_row_of_a_product(csv_path, tmp_path: Path)
     out = tmp_path / "out.csv"
     fmt.write(
         fmt.read(src),
-        {"linen-shirt": {"Product category": "Apparel & Accessories > Clothing > Shirts & Tops", "Tags": "linen, summer"}},
+        {
+            "linen-shirt": {
+                "Product category": "Apparel & Accessories > Clothing > Shirts & Tops",
+                "Tags": "linen, summer",
+            }
+        },
         out,
     )
     before, after = src.read_text().split("\n"), out.read_text().split("\n")

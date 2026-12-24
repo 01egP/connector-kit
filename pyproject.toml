@@ -33,7 +33,12 @@ Architecture = "https://github.com/01egP/connector-kit/blob/main/docs/ARCHITECTU
 connector-kit = "connector_kit.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "import-linter>=2.1"]
+dev = [
+    "pytest>=8",
+    "import-linter>=2.1",
+    "ruff>=0.17.8",
+    "pyright>=1.1.414",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]
@@ -49,6 +54,22 @@ packages = ["src/connector_kit"]
 testpaths = ["tests"]
 addopts = "-q"
 markers = ["live: needs a local Ollama and a model key (run with CONNECTOR_KIT_LIVE=1)"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "BLE", "RUF"]
+ignore = [
+    "UP042",  # (str, Enum) to StrEnum changes what str() returns
+]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
 
 # Layer rules, checked by `lint-imports` and by tests/test_contracts.py.
 [tool.importlinter]
