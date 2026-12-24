@@ -21,8 +21,8 @@ class EmbedderSpec(Strict):
 
 
 class CutSpec(Strict):
-    level: int = Field(2, ge=1)
-    min_votes: int = Field(2, ge=1)
+    level: int = Field(default=2, ge=1)
+    min_votes: int = Field(default=2, ge=1)
     include: tuple[str, ...] = ()
 
 
@@ -32,24 +32,24 @@ class ModelSpec(Strict):
 
 
 class TagsSpec(Strict):
-    max_items: int = Field(5, ge=1)
+    max_items: int = Field(default=5, ge=1)
 
 
 class PileorderSpec(Strict):
-    chunk_size: int = Field(6, ge=1)
+    chunk_size: int = Field(default=6, ge=1)
     force: bool = False
     """Redo answers made with an earlier job config (a new cut, new rules). Off: pileorder stops and says so."""
 
 
 class ShopifyEnrichSpec(ConnectorSpec):
-    scenario: Literal["shopify_enrich"]
+    scenario: Literal["shopify_enrich"]  # pyright: ignore[reportIncompatibleVariableOverride]  # the model is frozen
     taxonomy: TaxonomySpec
     embedder: EmbedderSpec = EmbedderSpec()
     cut: CutSpec = CutSpec()
     models: tuple[ModelSpec, ...] = Field(min_length=2)
     prefer: str
-    text_columns: tuple[str, ...] = Field(("Title", "Vendor", "Description"), min_length=1)
-    body_max_words: int = Field(60, ge=1)
+    text_columns: tuple[str, ...] = Field(default=("Title", "Vendor", "Description"), min_length=1)
+    body_max_words: int = Field(default=60, ge=1)
     labeling_rules: SpecPath | None = None
     overwrite: bool = False
     category_format: Literal["path", "id"] = "path"

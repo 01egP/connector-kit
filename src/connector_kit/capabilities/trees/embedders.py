@@ -99,7 +99,9 @@ class OllamaEmbedder:
                     time.sleep(2 * (attempt + 1))
                     continue
                 reason = getattr(e, "reason", e)
-                raise EmbedderError(f"cannot reach Ollama at {self.url}: {reason} (is `ollama serve` running?)") from None
+                raise EmbedderError(
+                    f"cannot reach Ollama at {self.url}: {reason} (is `ollama serve` running?)"
+                ) from None
         raise AssertionError("unreachable")
 
 

@@ -10,6 +10,7 @@ import os
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import ClassVar
 
 import pytest
 
@@ -17,10 +18,10 @@ from connector_kit.capabilities.trees import EmbedderError, OllamaEmbedder
 
 
 class StandIn(BaseHTTPRequestHandler):
-    requests: list[dict] = []
+    requests: ClassVar[list[dict]] = []
     missing_model = False
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         StandIn.requests.append({"path": self.path, **body})
         if StandIn.missing_model:
@@ -70,7 +71,7 @@ def test_missing_model_says_what_to_pull(server: str) -> None:
 
 def test_unreachable_ollama_is_named() -> None:
     emb = OllamaEmbedder(url="http://127.0.0.1:9", tries=1, timeout=2)
-    with pytest.raises(EmbedderError, match="cannot reach Ollama at http://127.0.0.1:9"):
+    with pytest.raises(EmbedderError, match=r"cannot reach Ollama at http://127\.0\.0\.1:9"):
         emb.embed(["a"])
 
 

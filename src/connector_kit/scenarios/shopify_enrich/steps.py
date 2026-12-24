@@ -158,7 +158,12 @@ def read_step(ctx: StepContext) -> StepResult:
             if k is not None
         }
         products.append(
-            {"id": r.id, "title": r.fields.get(title_key, "") if title_key else "", "texts": cells, "writable": writable}
+            {
+                "id": r.id,
+                "title": r.fields.get(title_key, "") if title_key else "",
+                "texts": cells,
+                "writable": writable,
+            }
         )
     write_json(ctx.step_dir / RECORDS, {"text_columns": [c for c in spec.text_columns if c not in missing],
                                         "products": products})

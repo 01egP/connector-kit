@@ -98,7 +98,11 @@ class PileorderEnricher:
             model["price"] = self.price
         return {
             "job": self.name,
-            "input": {"adapter": "csv", "path": f"./{ROWS}", "csv": {"id_column": "id", "text_columns": list(text_fields)}},
+            "input": {
+                "adapter": "csv",
+                "path": f"./{ROWS}",
+                "csv": {"id_column": "id", "text_columns": list(text_fields)},
+            },
             "model": model,
             "batching": {"chunk_size": self.chunk_size},
             "instructions": instructions,

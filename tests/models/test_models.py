@@ -129,7 +129,7 @@ def test_a_failing_command_is_a_run_error_with_its_message(tmp_path: Path) -> No
     job = tmp_path / "job"
     enricher = stub(job)
     (job / "stub_fail").write_text("run")
-    with pytest.raises(RunError, match="pileorder run failed for model 'gpt-6-luna'.*broke on purpose"):
+    with pytest.raises(RunError, match=r"pileorder run failed for model 'gpt-6-luna'.*broke on purpose"):
         enricher.run(job, RunMode.RUN)
 
 
