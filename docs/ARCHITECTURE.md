@@ -87,16 +87,17 @@ Steps, each in its own folder of the work dir:
 
 1. `read` (`formats`): the CSV, one record per product. A product whose three target cells are all filled is
    skipped unless `overwrite: true`; otherwise only empty cells are written. The description loses its HTML and is
-   cut to `body_max_words`.
+   cut to `body_max_words`. A row with more cells than the header, or a repeated column the kit uses, is a config
+   error: its values could land in the wrong column.
 2. `candidates` (`trees`): the top-1 node per product by embeddings, then the cut: branches at `cut.level` with
    at least `cut.min_votes` votes, plus `cut.include`. An empty cut is a config error that says what to change.
    The taxonomy file's version must match `taxonomy.version`.
 3. `models`: one enricher job per model with the fields `category` (enum over the cut, escape `Other`), `type`
    and `tags`; the instructions are a fixed text plus `labeling_rules`. Jobs live in `work_dir/jobs/<model>/`,
    outside the step folder, so the enricher's own resume survives reruns: a sample before a run, or a rerun after a
-   change, never pays twice for a finished row. Rows without an answer are counted in the report and sent again by the
-   next run. After a full run with other settings a sample stops with an error instead of returning old answers. A new
-   cut makes pileorder stop and say so; `pileorder.force: true` redoes those rows.
+   change, never pays twice for a finished row. Rows that failed in the last run are counted in the report and sent again
+   by the next run; products with no text are never sent and are counted apart. After a full run with other settings a
+   sample stops with an error instead of returning old answers. A new cut makes pileorder stop and say so; `pileorder.force: true` redoes those rows.
 4. `decide` (`consensus`, `trees`): all models agree on a value in the cut, the category is written; anything else
    goes to review with a reason (`disagree`, `other_one`, `other_all`, `invalid`), prefilled with the preferred
    model's answer when it is a valid category, with a hint when an answer is valid in the full taxonomy but outside
@@ -105,7 +106,8 @@ Steps, each in its own folder of the work dir:
    (`3.5 GHz`) is dropped and counted in the report, the other tags stay.
 5. `write` (`formats`, always runs): the CSV with only the decided cells changed, and `review.csv`
    (`handle, title, field, <one column per model>, prefilled, reason, hint, final`). A sample writes to
-   `out/sample/`, a dry run writes nothing.
+   `out/sample/`, a dry run writes nothing. A target column the input does not have is added when some product gets a
+   value; the report then says how many products are blank in it, because an overwrite import clears those values.
 
 `report.md`: rows and products read, skipped, the cut, what was written and why categories went to review, tokens
 and cost per model, versions. The table shows everything the jobs have spent, earlier runs included; the cost per

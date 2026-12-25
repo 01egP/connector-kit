@@ -129,10 +129,12 @@ class Answers:
 
 @dataclass(frozen=True)
 class LastRun:
-    """The latest run of one source on its own: how many records it answered and what that cost."""
+    """The latest run of one source on its own: how many records it answered, what that cost, how many failed."""
 
     records: int
     cost_usd: Decimal | None = None
+    failed: int = 0
+    """Records sent but left without an answer. A record with no text is never sent, so it is not here."""
 
 
 @dataclass(frozen=True)

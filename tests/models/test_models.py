@@ -53,7 +53,7 @@ def script(job: Path, results: list[dict], review: str = "id,source,field,value,
     (job / "stub_results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in results))
     (job / "stub_review.csv").write_text(review)
     status = {"spent": {"input_tokens": 1200, "output_tokens": 80, "cost_usd": cost, "prices_as_of": "2026-12-01"},
-              "last_run": {"id": 2, "done": 3, "cost_usd": None if cost is None else "0.0041"}}
+              "last_run": {"id": 2, "done": 3, "failed": 1, "cost_usd": None if cost is None else "0.0041"}}
     (job / "stub_status.json").write_text(json.dumps(status))
 
 
@@ -165,6 +165,16 @@ def test_real_pileorder_sample_after_a_full_run(tmp_path: Path) -> None:
         enricher.run(job, RunMode.SAMPLE, sample_n=2)
 
 
+def test_real_pileorder_does_not_count_a_row_without_text_as_failed(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = FakeProviderEnricher("gpt-6-luna")
+    enricher.build(job, Records((*RECORDS, Record("blank", {}))), ["Title", "Vendor"], REQUESTS, "rules")
+    enricher.run(job, RunMode.RUN)
+    answers, usage = enricher.collect(job)
+    assert {a.record_id for a in answers.items} == set(RECORDS.ids())
+    assert usage.last_run is not None and (usage.last_run.records, usage.last_run.failed) == (4, 0)
+
+
 def test_missing_cli_is_a_run_error(tmp_path: Path) -> None:
     job = tmp_path / "job"
     enricher = PileorderEnricher("m", command=(str(tmp_path / "no-such-pileorder"),))
@@ -208,7 +218,7 @@ def test_collect_reads_answers_flags_and_cost(tmp_path: Path) -> None:
     assert hat_tags is not None and hat_tags.value == ("wool", "winter")
     kettle_tags = answers.get("kettle", "tags")
     assert kettle_tags is not None and kettle_tags.value == ()
-    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041")))
+    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041"), failed=1))
     assert calls(job)[-1] == "status --json -c job.yaml"
 
 
@@ -307,3 +317,12 @@ def test_fake_can_fail(tmp_path: Path) -> None:
     fake.build(tmp_path, RECORDS, ["Title"], REQUESTS, "x")
     with pytest.raises(RunError, match="told to fail"):
         fake.run(tmp_path, RunMode.RUN)
+
+
+def test_fake_counts_failed_rows_and_skips_rows_without_text(tmp_path: Path) -> None:
+    fake = FakeEnricher("sol", {"mug": {"category": "Apparel > Hats"}})
+    records = Records((Record("blank", {"Title": " "}), *RECORDS))
+    fake.build(tmp_path, records, ["Title"], REQUESTS, "x")
+    fake.run(tmp_path, RunMode.SAMPLE, sample_n=2)
+    assert fake.runs(tmp_path)[-1]["done"] == ["mug", "hat"]
+    assert fake.collect(tmp_path)[1].last_run == LastRun(1, None, failed=1)
