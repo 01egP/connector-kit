@@ -60,7 +60,7 @@ def recipe_steps(spec: ConnectorSpec) -> Sequence[Step]:
     return [
         Step("read", _steps.read_step, version="2"),
         Step("candidates", _steps.candidates_step),
-        Step("models", _steps.models_step, version="5"),
+        Step("models", _steps.models_step, version="6"),
         Step("decide", _steps.decide_step, version="2"),
         Step("write", _steps.write_step, always=True),
     ]

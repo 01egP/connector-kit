@@ -247,7 +247,8 @@ def models_step(ctx: StepContext) -> StepResult:
     usage: list[Usage] = []
     notes: list[str] = []
     files: list[str] = []
-    no_text = sum(1 for r in records if not any(v.strip() for v in r.fields.values()))
+    with_text = {r.id for r in records if any(v.strip() for v in r.fields.values())}
+    no_text = len(records) - len(with_text)
     unanswered = 0
     complete = True
     for i, model in enumerate(spec.models):
@@ -263,12 +264,19 @@ def models_step(ctx: StepContext) -> StepResult:
         write_json(ctx.step_dir / name, answers_json(answers))
         files.append(name)
         usage.append(spent)
-        answered = len({a.record_id for a in answers.items})
-        notes.append(f"{model.name}: {answered} products answered")
+        answered = {a.record_id for a in answers.items}
+        notes.append(f"{model.name}: {len(answered)} products answered")
         last = spent.last_run
+        # pileorder sends one of several products with the same text, so its count of failed rows leaves out the copies.
+        # A sample has only that count: its products are not known, and earlier answers would hide its failures.
+        if ctx.mode is RunMode.RUN:
+            missing, at_least = len(with_text - answered), ""
+        else:
+            missing, at_least = (last.failed if last is not None else 0), "at least "
+        if missing:
+            notes.append(f"{model.name}: {at_least}{missing} products {NO_ANSWER}")
+            unanswered += missing
         if last is not None and last.failed:
-            notes.append(f"{model.name}: {last.failed} products {NO_ANSWER}")
-            unanswered += last.failed
             # A run sends only the failed rows again. A sample would pay for all its rows, so it is repeated only
             # when it answered nothing.
             complete = complete and ctx.mode is RunMode.SAMPLE and last.records > 0

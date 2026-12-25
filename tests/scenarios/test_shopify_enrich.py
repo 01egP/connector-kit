@@ -199,7 +199,7 @@ def test_sample_is_repeated_only_when_a_model_answered_nothing(
         return Kit.from_file(connector).sample(n).steps[2].skipped
 
     models_skipped(7)
-    assert "- luna: 1 products got no answer" in (connector.parent / "out" / "report.md").read_text()
+    assert "- luna: at least 1 products got no answer" in (connector.parent / "out" / "report.md").read_text()
     assert models_skipped(7)  # a repeated sample would pay for its finished rows again
     monkeypatch.setitem(SCRIPTS, "sol", {})
     models_skipped(3)
@@ -228,8 +228,26 @@ def test_a_failed_sample_is_not_hidden_by_answers_of_an_earlier_run(
     Kit.from_file(connector).run()
     monkeypatch.setattr(steps, "make_enricher", lambda model, spec: Down(model.name, SCRIPTS[model.name]))
     Kit.from_file(connector).sample(3)
-    assert "- sol: 3 products got no answer" in (connector.parent / "out" / "report.md").read_text()
+    assert "- sol: at least 3 products got no answer" in (connector.parent / "out" / "report.md").read_text()
     assert not Kit.from_file(connector).sample(3).steps[2].skipped
+
+
+def test_every_copy_of_a_failed_product_is_counted(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pileorder sends one of several rows with the same text, and counts only that one as failed."""
+
+    class OneSent(FakeEnricher):
+        def _usage(self, job_dir: Path) -> Usage:
+            return Usage(self.name, last_run=LastRun(0, None, failed=1))
+
+    (connector.parent / "products_export.csv").write_text(
+        "Handle,Title\n" + "".join(f"copy-{i},Refrigerators\n" for i in range(5)) + "blank,\n"
+    )
+    monkeypatch.setattr(steps, "make_enricher", lambda model, spec: OneSent(model.name, {}))
+    md = connector.parent / "out" / "report.md"
+    Kit.from_file(connector).run()
+    assert "- sol: 5 products got no answer" in md.read_text()  # the one without text is counted apart
+    Kit.from_file(connector).sample(5)
+    assert "- sol: at least 1 products got no answer" in md.read_text()
 
 
 NO_CATEGORY = "Handle,Title,Type,Tags\nfridge,Refrigerators,,\nmicro,Microwave Ovens,,\ndish,Dishwashers,,\n"
