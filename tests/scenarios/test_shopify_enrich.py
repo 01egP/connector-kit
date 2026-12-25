@@ -164,7 +164,8 @@ def test_models_get_the_cut_and_cleaned_text(connector: Path) -> None:
     assert "done" not in [p["id"] for p in records["products"]]
 
 
-def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path) -> None:
+def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(SCRIPTS, "luna", {**SCRIPTS["luna"], "spare": {"category": FRIDGE}})  # every row answered
     Kit.from_file(connector).run()
     out = connector.parent / "out" / "products_export.csv"
     out.unlink()
@@ -172,6 +173,37 @@ def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path) -> None:
     assert [s.skipped for s in report.steps] == [True, True, True, True, False]
     assert out.is_file()
     assert len(BUILT) == 2  # no enricher built on the rerun
+    assert "got no answer" not in (connector.parent / "out" / "report.md").read_text()
+
+
+def test_rerun_asks_again_for_rows_without_an_answer(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(SCRIPTS, "sol", {})  # every request to sol failed
+    out = connector.parent / "out"
+    Kit.from_file(connector).run()
+    assert products(out / "products_export.csv")["fridge"]["Type"] == ""
+    md = (out / "report.md").read_text()
+    assert "- luna: 1 products got no answer" in md and "- sol: 7 products got no answer" in md
+    assert "`connector-kit run` sends them again" in md
+
+    monkeypatch.undo()
+    monkeypatch.setattr(steps, "make_enricher", fake_enricher)
+    report = Kit.from_file(connector).run()
+    assert [s.skipped for s in report.steps] == [True, True, False, False, False]
+    assert products(out / "products_export.csv")["fridge"]["Type"] == "Refrigerator"
+
+
+def test_sample_is_repeated_only_when_a_model_answered_nothing(
+    connector: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def models_skipped(n: int) -> bool:
+        return Kit.from_file(connector).sample(n).steps[2].skipped
+
+    models_skipped(7)
+    assert "- luna: 1 products got no answer" in (connector.parent / "out" / "report.md").read_text()
+    assert models_skipped(7)  # a repeated sample would pay for its finished rows again
+    monkeypatch.setitem(SCRIPTS, "sol", {})
+    models_skipped(3)
+    assert not models_skipped(3)
 
 
 @pytest.mark.parametrize(

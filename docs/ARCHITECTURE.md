@@ -65,8 +65,9 @@ test suite:
 - **`engine/`**: runs the steps of a recipe in order. Each step writes into `work_dir/<step>/`. Its cache key chains
   the spec hash (parameters and the content of every file the spec points to, output and work dirs excluded), the
   run mode, the step name and version, and the previous step's key. A rerun skips steps whose key is unchanged; a
-  failed step leaves no key. A step marked `always` runs every time (its files live outside the work dir, a
-  person may have moved them). At the end it writes `report.md` (the recipe may render its own).
+  failed step leaves no key, nor does a step whose result is not complete (a model left rows without an answer), and
+  the steps after a step that ran always run. A step marked `always` runs every time (its files live outside the
+  work dir, a person may have moved them). At the end it writes `report.md` (the recipe may render its own).
 - **`kit.py`**: `Kit.from_file()` reads YAML, picks the recipe by `scenario`, validates with Pydantic (an unknown
   key is an error that names the key), resolves paths against the spec file. `check()` validates files and parts
   with no network; `run()`, `sample(n)`, `dry_run()`, `apply(review)`.
@@ -93,8 +94,9 @@ Steps, each in its own folder of the work dir:
 3. `models`: one enricher job per model with the fields `category` (enum over the cut, escape `Other`), `type`
    and `tags`; the instructions are a fixed text plus `labeling_rules`. Jobs live in `work_dir/jobs/<model>/`,
    outside the step folder, so the enricher's own resume survives reruns: a sample before a run, or a rerun after a
-   change, never pays twice for a finished row. A new cut makes pileorder stop and say so; `pileorder.force: true`
-   redoes those rows.
+   change, never pays twice for a finished row. Rows without an answer are counted in the report and sent again by the
+   next run. After a full run with other settings a sample stops with an error instead of returning old answers. A new
+   cut makes pileorder stop and say so; `pileorder.force: true` redoes those rows.
 4. `decide` (`consensus`, `trees`): all models agree on a value in the cut, the category is written; anything else
    goes to review with a reason (`disagree`, `other_one`, `other_all`, `invalid`), prefilled with the preferred
    model's answer when it is a valid category, with a hint when an answer is valid in the full taxonomy but outside

@@ -107,7 +107,7 @@ def test_run_calls_scan_run_export_in_the_job_folder(tmp_path: Path) -> None:
     job = tmp_path / "job"
     enricher = stub(job)
     enricher.run(job, RunMode.RUN)
-    assert calls(job) == ["scan -c job.yaml", "run -c job.yaml", "export -c job.yaml"]
+    assert calls(job) == ["scan -c job.yaml", "run --retry-failed -c job.yaml", "export -c job.yaml"]
     assert (job / "run.log").read_text() == "run done\n"
 
 
@@ -118,10 +118,10 @@ def test_sample_and_dry_run_and_force(tmp_path: Path) -> None:
     stub(job, force=True).run(job, RunMode.RUN)
     stub(job, force=True).run(job, RunMode.DRY_RUN)
     assert calls(job) == [
-        "scan -c job.yaml", "sample --n 3 -c job.yaml", "export -c job.yaml",
-        "scan -c job.yaml", "run --dry-run -c job.yaml",
-        "scan -c job.yaml", "run --force -c job.yaml", "export -c job.yaml",
-        "scan -c job.yaml", "run --dry-run --force -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --limit 1 -c job.yaml", "sample --n 3 -c job.yaml", "export -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --retry-failed -c job.yaml",
+        "scan -c job.yaml", "run --retry-failed --force -c job.yaml", "export -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --retry-failed --force -c job.yaml",
     ]
 
 
@@ -131,6 +131,38 @@ def test_a_failing_command_is_a_run_error_with_its_message(tmp_path: Path) -> No
     (job / "stub_fail").write_text("run")
     with pytest.raises(RunError, match=r"pileorder run failed for model 'gpt-6-luna'.*broke on purpose"):
         enricher.run(job, RunMode.RUN)
+
+
+def test_sample_stops_when_a_full_run_used_another_config(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = stub(job)
+    (job / "stub_fail").write_text("run 4")
+    with pytest.raises(RunError, match=r"sample for model 'gpt-6-luna'.*earlier full run"):
+        enricher.run(job, RunMode.SAMPLE, sample_n=3)
+    assert not any(c.startswith("sample") for c in calls(job))
+
+
+class FakeProviderEnricher(PileorderEnricher):
+    """The installed pileorder with its own fake provider: real state on disk, no key, no API."""
+
+    def _job(self, *args):  # type: ignore[no-untyped-def]
+        doc = super()._job(*args)
+        doc["model"]["provider"] = "fake"
+        return doc
+
+
+def test_real_pileorder_sample_after_a_full_run(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = FakeProviderEnricher("gpt-6-luna")
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "first rules")
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "second rules")
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)  # after a sample alone new rules are fine
+    enricher.run(job, RunMode.RUN)
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)  # same rules: the answers of the run are still right
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "third rules")
+    with pytest.raises(RunError, match="earlier full run"):
+        enricher.run(job, RunMode.SAMPLE, sample_n=2)
 
 
 def test_missing_cli_is_a_run_error(tmp_path: Path) -> None:
@@ -178,6 +210,21 @@ def test_collect_reads_answers_flags_and_cost(tmp_path: Path) -> None:
     assert kettle_tags is not None and kettle_tags.value == ()
     assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041")))
     assert calls(job)[-1] == "status --json -c job.yaml"
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+def test_collect_keeps_unicode_line_separators_inside_a_value(tmp_path: Path, char: str) -> None:
+    job = tmp_path / "job"
+    enricher = stub(job)
+    script(job, [])
+    results = [row("hat", "Apparel > Hats", f"Wool{char}hat"), row("mug", "Apparel > Hats", "Mug")]
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results)  # as pileorder writes it
+    (job / "stub_results.jsonl").write_text(text, encoding="utf-8")
+    enricher.run(job, RunMode.RUN)
+    answers, _ = enricher.collect(job)
+    hat, mug = answers.get("hat", "type"), answers.get("mug", "type")
+    assert hat is not None and hat.value == f"Wool{char}hat"
+    assert mug is not None and mug.value == "Mug"
 
 
 def test_unknown_price_stays_none(tmp_path: Path) -> None:

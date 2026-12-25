@@ -108,7 +108,8 @@ uv run python examples/uci837/score.py
 ```
 
 Results are in `examples/uci837/out/`: the filled CSV, `review.csv` and `report.md` (counts, review reasons, tokens
-and cost). Finished rows are not paid for twice: a full run reuses the sample, and a rerun reuses the run.
+and cost). Finished rows are not paid for twice: a full run reuses the sample, and a rerun reuses the run
+and sends only the rows that got no answer (the report counts them).
 
 ## Your own products
 
