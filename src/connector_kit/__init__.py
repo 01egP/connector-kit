@@ -1,3 +1,3 @@
 """connector-kit: build connectors from their data format to yours."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
