@@ -148,7 +148,7 @@ def test_full_run_writes_csv_review_and_report(connector: Path) -> None:
     assert "| Type | 4 | 3 left empty |" in md
     assert "| disagree | 1 |" in md and "| other_all | 1 |" in md and "| invalid | 2 |" in md
     assert "| total | 200 | 40 | $0.0500 |" in md
-    assert "Per 1,000 products, by the last run alone (7 products answered): $7.1429." in md
+    assert "Per 1,000 products, by the last run alone (6 / 7 products answered): $7.3810." in md  # luna left one out
     assert "- pileorder: " in md and "- embedder: fake mxbai-embed-large" in md
 
 
@@ -164,7 +164,8 @@ def test_models_get_the_cut_and_cleaned_text(connector: Path) -> None:
     assert "done" not in [p["id"] for p in records["products"]]
 
 
-def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path) -> None:
+def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(SCRIPTS, "luna", {**SCRIPTS["luna"], "spare": {"category": FRIDGE}})  # every row answered
     Kit.from_file(connector).run()
     out = connector.parent / "out" / "products_export.csv"
     out.unlink()
@@ -172,6 +173,124 @@ def test_rerun_pays_nothing_and_rewrites_the_output(connector: Path) -> None:
     assert [s.skipped for s in report.steps] == [True, True, True, True, False]
     assert out.is_file()
     assert len(BUILT) == 2  # no enricher built on the rerun
+    assert "got no answer" not in (connector.parent / "out" / "report.md").read_text()
+
+
+def test_rerun_asks_again_for_rows_without_an_answer(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(SCRIPTS, "sol", {})  # every request to sol failed
+    out = connector.parent / "out"
+    Kit.from_file(connector).run()
+    assert products(out / "products_export.csv")["fridge"]["Type"] == ""
+    md = (out / "report.md").read_text()
+    assert "- luna: 1 products got no answer" in md and "- sol: 7 products got no answer" in md
+    assert "`connector-kit run` sends them again" in md
+
+    monkeypatch.undo()
+    monkeypatch.setattr(steps, "make_enricher", fake_enricher)
+    report = Kit.from_file(connector).run()
+    assert [s.skipped for s in report.steps] == [True, True, False, False, False]
+    assert products(out / "products_export.csv")["fridge"]["Type"] == "Refrigerator"
+
+
+def test_sample_is_repeated_only_when_a_model_answered_nothing(
+    connector: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def models_skipped(n: int) -> bool:
+        return Kit.from_file(connector).sample(n).steps[2].skipped
+
+    models_skipped(7)
+    assert "- luna: at least 1 products got no answer" in (connector.parent / "out" / "report.md").read_text()
+    assert models_skipped(7)  # a repeated sample would pay for its finished rows again
+    monkeypatch.setitem(SCRIPTS, "sol", {})
+    models_skipped(3)
+    assert not models_skipped(3)
+
+
+def test_a_product_without_text_is_not_a_failed_one(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(SCRIPTS, "luna", {**SCRIPTS["luna"], "spare": {"category": FRIDGE}})  # every row answered
+    source = connector.parent / "products_export.csv"
+    source.write_bytes(source.read_bytes() + b"blank,,,,,,,B-1\r\n")
+    Kit.from_file(connector).run()
+    md = (connector.parent / "out" / "report.md").read_text()
+    assert "## No answer" not in md
+    assert "Products without text: 1." in md
+    report = Kit.from_file(connector).run()
+    assert [s.skipped for s in report.steps] == [True, True, True, True, False]
+
+
+def test_a_failed_sample_is_not_hidden_by_answers_of_an_earlier_run(
+    connector: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Down(FakeEnricher):
+        def _usage(self, job_dir: Path) -> Usage:
+            return Usage(self.name, last_run=LastRun(0, None, failed=3))
+
+    Kit.from_file(connector).run()
+    monkeypatch.setattr(steps, "make_enricher", lambda model, spec: Down(model.name, SCRIPTS[model.name]))
+    Kit.from_file(connector).sample(3)
+    assert "- sol: at least 3 products got no answer" in (connector.parent / "out" / "report.md").read_text()
+    assert not Kit.from_file(connector).sample(3).steps[2].skipped
+
+
+def test_every_copy_of_a_failed_product_is_counted(connector: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pileorder sends one of several rows with the same text, and counts only that one as failed."""
+
+    class OneSent(FakeEnricher):
+        def _usage(self, job_dir: Path) -> Usage:
+            return Usage(self.name, last_run=LastRun(0, None, failed=1))
+
+    (connector.parent / "products_export.csv").write_text(
+        "Handle,Title\n" + "".join(f"copy-{i},Refrigerators\n" for i in range(5)) + "blank,\n"
+    )
+    monkeypatch.setattr(steps, "make_enricher", lambda model, spec: OneSent(model.name, {}))
+    md = connector.parent / "out" / "report.md"
+    Kit.from_file(connector).run()
+    assert "- sol: 5 products got no answer" in md.read_text()  # the one without text is counted apart
+    Kit.from_file(connector).sample(5)
+    assert "- sol: at least 1 products got no answer" in md.read_text()
+
+
+NO_CATEGORY = "Handle,Title,Type,Tags\nfridge,Refrigerators,,\nmicro,Microwave Ovens,,\ndish,Dishwashers,,\n"
+
+
+@pytest.mark.parametrize("sample", [None, 1])
+def test_report_warns_about_blank_cells_of_an_added_column(connector: Path, sample: int | None) -> None:
+    (connector.parent / "products_export.csv").write_text(NO_CATEGORY)
+    kit = Kit.from_file(connector)
+    _ = kit.run() if sample is None else kit.sample(sample)
+    md = (connector.parent / "out" / "report.md").read_text()
+    assert "## Before you import" in md
+    assert "- column 'Product category' was not in the input; it is added, and blank for 2 of 3 products" in md
+    assert "Overwrite products with matching handles" in md
+
+
+def test_no_import_warning_when_the_columns_were_there(connector: Path) -> None:
+    Kit.from_file(connector).run()
+    assert "## Before you import" not in (connector.parent / "out" / "report.md").read_text()
+
+
+def test_apply_warns_about_a_column_it_adds(connector: Path) -> None:
+    (connector.parent / "products_export.csv").write_text(
+        "Handle,Title,Type,Tags\nmicro,Microwave Ovens,,\ndish,Dishwashers,,\n"
+    )
+    kit = Kit.from_file(connector)
+    kit.run()  # both categories go to review, so the run adds no column
+    out = connector.parent / "out"
+    sheet = (out / "review.csv").read_text().splitlines()
+    (out / "worked.csv").write_text("\n".join([*sheet[:2], sheet[2] + "-"]) + "\n")
+    result = CliRunner().invoke(app, ["apply", "-c", str(connector), "--review", str(out / "worked.csv")])
+    assert result.exit_code == 0, result.output
+    assert "blank for 1 of 2 products" in result.output
+
+
+def test_apply_reads_a_sheet_saved_with_semicolons(connector: Path) -> None:
+    kit = Kit.from_file(connector)
+    kit.run()
+    out = connector.parent / "out"
+    sheet = list(csv.reader(io.StringIO((out / "review.csv").read_text())))
+    with (out / "worked.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+        csv.writer(fh, delimiter=";").writerows(sheet)
+    assert kit.apply(out / "worked.csv").counts == {"applied": 4, "left_empty": 1}
 
 
 @pytest.mark.parametrize(
@@ -270,12 +389,12 @@ def test_overwrite_asks_for_every_product(connector: Path) -> None:
 
 def test_taxonomy_version_must_match(connector: Path) -> None:
     write_release(connector.parent / "categories.en.json.gz", release("2025-01"))
-    with pytest.raises(ConfigError, match="the spec says '2026-08', .* is '2025-01'"):
+    with pytest.raises(ConfigError, match=r"the spec says '2026-08', .* is '2025-01'"):
         Kit.from_file(connector).run()
 
 
 def test_an_empty_cut_is_a_config_error(connector: Path) -> None:
-    with pytest.raises(ConfigError, match="lower cut.min_votes"):
+    with pytest.raises(ConfigError, match=r"lower cut\.min_votes"):
         Kit.from_file(connector, {"cut": {"min_votes": 50}}).run()
 
 

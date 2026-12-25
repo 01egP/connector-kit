@@ -53,7 +53,7 @@ def script(job: Path, results: list[dict], review: str = "id,source,field,value,
     (job / "stub_results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in results))
     (job / "stub_review.csv").write_text(review)
     status = {"spent": {"input_tokens": 1200, "output_tokens": 80, "cost_usd": cost, "prices_as_of": "2026-12-01"},
-              "last_run": {"id": 2, "done": 3, "cost_usd": None if cost is None else "0.0041"}}
+              "last_run": {"id": 2, "done": 3, "failed": 1, "cost_usd": None if cost is None else "0.0041"}}
     (job / "stub_status.json").write_text(json.dumps(status))
 
 
@@ -107,7 +107,7 @@ def test_run_calls_scan_run_export_in_the_job_folder(tmp_path: Path) -> None:
     job = tmp_path / "job"
     enricher = stub(job)
     enricher.run(job, RunMode.RUN)
-    assert calls(job) == ["scan -c job.yaml", "run -c job.yaml", "export -c job.yaml"]
+    assert calls(job) == ["scan -c job.yaml", "run --retry-failed -c job.yaml", "export -c job.yaml"]
     assert (job / "run.log").read_text() == "run done\n"
 
 
@@ -118,10 +118,10 @@ def test_sample_and_dry_run_and_force(tmp_path: Path) -> None:
     stub(job, force=True).run(job, RunMode.RUN)
     stub(job, force=True).run(job, RunMode.DRY_RUN)
     assert calls(job) == [
-        "scan -c job.yaml", "sample --n 3 -c job.yaml", "export -c job.yaml",
-        "scan -c job.yaml", "run --dry-run -c job.yaml",
-        "scan -c job.yaml", "run --force -c job.yaml", "export -c job.yaml",
-        "scan -c job.yaml", "run --dry-run --force -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --limit 1 -c job.yaml", "sample --n 3 -c job.yaml", "export -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --retry-failed -c job.yaml",
+        "scan -c job.yaml", "run --retry-failed --force -c job.yaml", "export -c job.yaml",
+        "scan -c job.yaml", "run --dry-run --retry-failed --force -c job.yaml",
     ]
 
 
@@ -129,8 +129,50 @@ def test_a_failing_command_is_a_run_error_with_its_message(tmp_path: Path) -> No
     job = tmp_path / "job"
     enricher = stub(job)
     (job / "stub_fail").write_text("run")
-    with pytest.raises(RunError, match="pileorder run failed for model 'gpt-6-luna'.*broke on purpose"):
+    with pytest.raises(RunError, match=r"pileorder run failed for model 'gpt-6-luna'.*broke on purpose"):
         enricher.run(job, RunMode.RUN)
+
+
+def test_sample_stops_when_a_full_run_used_another_config(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = stub(job)
+    (job / "stub_fail").write_text("run 4")
+    with pytest.raises(RunError, match=r"sample for model 'gpt-6-luna'.*earlier full run"):
+        enricher.run(job, RunMode.SAMPLE, sample_n=3)
+    assert not any(c.startswith("sample") for c in calls(job))
+
+
+class FakeProviderEnricher(PileorderEnricher):
+    """The installed pileorder with its own fake provider: real state on disk, no key, no API."""
+
+    def _job(self, *args):  # type: ignore[no-untyped-def]
+        doc = super()._job(*args)
+        doc["model"]["provider"] = "fake"
+        return doc
+
+
+def test_real_pileorder_sample_after_a_full_run(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = FakeProviderEnricher("gpt-6-luna")
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "first rules")
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "second rules")
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)  # after a sample alone new rules are fine
+    enricher.run(job, RunMode.RUN)
+    enricher.run(job, RunMode.SAMPLE, sample_n=2)  # same rules: the answers of the run are still right
+    enricher.build(job, RECORDS, ["Title", "Vendor"], REQUESTS, "third rules")
+    with pytest.raises(RunError, match="earlier full run"):
+        enricher.run(job, RunMode.SAMPLE, sample_n=2)
+
+
+def test_real_pileorder_does_not_count_a_row_without_text_as_failed(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    enricher = FakeProviderEnricher("gpt-6-luna")
+    enricher.build(job, Records((*RECORDS, Record("blank", {}))), ["Title", "Vendor"], REQUESTS, "rules")
+    enricher.run(job, RunMode.RUN)
+    answers, usage = enricher.collect(job)
+    assert {a.record_id for a in answers.items} == set(RECORDS.ids())
+    assert usage.last_run is not None and (usage.last_run.records, usage.last_run.failed) == (4, 0)
 
 
 def test_missing_cli_is_a_run_error(tmp_path: Path) -> None:
@@ -176,8 +218,23 @@ def test_collect_reads_answers_flags_and_cost(tmp_path: Path) -> None:
     assert hat_tags is not None and hat_tags.value == ("wool", "winter")
     kettle_tags = answers.get("kettle", "tags")
     assert kettle_tags is not None and kettle_tags.value == ()
-    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041")))
+    assert usage == Usage("gpt-6-luna", 1200, 80, Decimal("0.0123"), LastRun(3, Decimal("0.0041"), failed=1))
     assert calls(job)[-1] == "status --json -c job.yaml"
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+def test_collect_keeps_unicode_line_separators_inside_a_value(tmp_path: Path, char: str) -> None:
+    job = tmp_path / "job"
+    enricher = stub(job)
+    script(job, [])
+    results = [row("hat", "Apparel > Hats", f"Wool{char}hat"), row("mug", "Apparel > Hats", "Mug")]
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results)  # as pileorder writes it
+    (job / "stub_results.jsonl").write_text(text, encoding="utf-8")
+    enricher.run(job, RunMode.RUN)
+    answers, _ = enricher.collect(job)
+    hat, mug = answers.get("hat", "type"), answers.get("mug", "type")
+    assert hat is not None and hat.value == f"Wool{char}hat"
+    assert mug is not None and mug.value == "Mug"
 
 
 def test_unknown_price_stays_none(tmp_path: Path) -> None:
@@ -260,3 +317,12 @@ def test_fake_can_fail(tmp_path: Path) -> None:
     fake.build(tmp_path, RECORDS, ["Title"], REQUESTS, "x")
     with pytest.raises(RunError, match="told to fail"):
         fake.run(tmp_path, RunMode.RUN)
+
+
+def test_fake_counts_failed_rows_and_skips_rows_without_text(tmp_path: Path) -> None:
+    fake = FakeEnricher("sol", {"mug": {"category": "Apparel > Hats"}})
+    records = Records((Record("blank", {"Title": " "}), *RECORDS))
+    fake.build(tmp_path, records, ["Title"], REQUESTS, "x")
+    fake.run(tmp_path, RunMode.SAMPLE, sample_n=2)
+    assert fake.runs(tmp_path)[-1]["done"] == ["mug", "hat"]
+    assert fake.collect(tmp_path)[1].last_run == LastRun(1, None, failed=1)

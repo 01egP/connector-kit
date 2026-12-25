@@ -95,6 +95,29 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
         lines += ["", "## Dry run", "", "No model was called. Estimates per model:", ""]
         lines += [f"- {n}" for n in (models.notes if models else ())]
 
+    if models is not None and models.counts.get("unanswered"):
+        lines += ["", "## No answer", ""]
+        lines += [f"- {n}" for n in models.notes if n.endswith("got no answer")]
+        lines += [
+            "",
+            (
+                "The requests for these products failed (for example a timeout or a refusal). Their categories are in "
+                "review as `invalid`; `Type` and `Tags` stay empty when the preferred model has no answer. The next "
+                "`connector-kit run` sends them again; finished rows are not paid for twice."
+            ),
+        ]
+
+    if models is not None and models.counts.get("no_text"):
+        lines += [
+            "",
+            "## No text",
+            "",
+            (
+                f"Products without text: {models.counts['no_text']}. Every text column is empty, so they are not sent "
+                "to the models and a rerun does not change that; fill a text column in the input."
+            ),
+        ]
+
     dec = steps.get("decide")
     if dec is not None and dec.counts:
         decided = dec.counts.get("decided", 0)
@@ -130,7 +153,8 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
         lines += [
             "",
             (
-                "A category in review is not written: its cell stays as it was. Fill the `final` column of "
+                "A category in review is not written: its cell stays as it was (blank, if the run added "
+                "the column). Fill the `final` column of "
                 "`review.csv` (empty takes `prefilled`, `-` leaves the cell empty), then run `connector-kit apply`."
             ),
         ]
@@ -152,11 +176,23 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
                          f"answered): {_cost(per_product * 1000)}.")
             if report.mode == "sample":
                 whole = count("read", "to_enrich")
-                lines.append(f"Projection for the whole file ({whole} products to enrich): {_cost(per_product * whole)}.")
+                projected = _cost(per_product * whole)
+                lines.append(f"Projection for the whole file ({whole} products to enrich): {projected}.")
             lines.append("On a small file this is usually too high: the first requests of a run pay the full price "
                          "of the long shared prompt, later ones may get it from the provider's cache.")
 
     write = steps.get("write")
+    if write is not None and write.notes:
+        lines += ["", "## Before you import", ""]
+        lines += [f"- {n}" for n in write.notes]
+        lines += [
+            "",
+            (
+                "Shopify's import with `Overwrite products with matching handles` clears a stored value when its cell "
+                "is blank, and leaves it alone when the column is missing. If these products are already in the store, "
+                "export them with these columns and run on that file, or fill the blank cells before the import."
+            ),
+        ]
     if write is not None and write.files:
         lines += ["", "## Files", ""]
         lines += [f"- `{f}`" for f in write.files]

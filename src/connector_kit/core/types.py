@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from typing import Literal
@@ -128,10 +129,12 @@ class Answers:
 
 @dataclass(frozen=True)
 class LastRun:
-    """The latest run of one source on its own: how many records it answered and what that cost."""
+    """The latest run of one source on its own: how many records it answered, what that cost, how many failed."""
 
     records: int
     cost_usd: Decimal | None = None
+    failed: int = 0
+    """Records sent but left without an answer. A record with no text is never sent, so it is not here."""
 
 
 @dataclass(frozen=True)
@@ -164,7 +167,7 @@ class Verdict:
     field: str
     state: VerdictState
     chosen: AnswerValue = None
-    by_source: Mapping[str, AnswerValue] = field(default_factory=dict)
+    by_source: Mapping[str, AnswerValue] = dataclasses.field(default_factory=dict)
 
 
 @dataclass(frozen=True)

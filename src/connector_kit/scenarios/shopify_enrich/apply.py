@@ -14,7 +14,7 @@ from connector_kit.capabilities import formats
 from connector_kit.core import ConfigError, ConnectorSpec, RunError, StepResult
 from connector_kit.scenarios.shopify_enrich.decide import category_cell
 from connector_kit.scenarios.shopify_enrich.spec import ShopifyEnrichSpec
-from connector_kit.scenarios.shopify_enrich.steps import FINAL_DIR, load_tree
+from connector_kit.scenarios.shopify_enrich.steps import FINAL_DIR, blank_warnings, load_tree
 from connector_kit.scenarios.shopify_enrich.texts import CATEGORY, COLUMNS
 
 SKIP = "-"
@@ -64,4 +64,5 @@ def apply(spec: ConnectorSpec, review: Path) -> StepResult:
 
     out = spec.output_dir / FINAL_DIR / spec.input.name
     reader.write(table, updates, out)
-    return StepResult("apply", counts={"applied": len(updates), "left_empty": left_empty}, files=(str(out),))
+    return StepResult("apply", counts={"applied": len(updates), "left_empty": left_empty},
+                      notes=blank_warnings(table, updates), files=(str(out),))

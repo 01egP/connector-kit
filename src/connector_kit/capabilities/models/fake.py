@@ -1,7 +1,8 @@
 """The `fake` fork: scripted answers for tests, no model, no subprocess, the same job folder contract.
 
 A script maps record id -> field -> value. A value is a string, a list (for list fields), None, or `Say` to add
-flags such as `model_flag`. A record missing from the script gets no answer, like a row a model failed on.
+flags such as `model_flag`. A record missing from the script gets no answer, like a row a model failed on;
+a record with no text is not asked about at all, as in pileorder.
 Flags from the field's rules (`other`, `not_in_list`, `invalid`) are added exactly as for the pileorder fork.
 """
 
@@ -17,6 +18,7 @@ from connector_kit.capabilities.models.job import read_meta, write_meta
 from connector_kit.core import Answers, FieldRequest, LastRun, Records, RunError, RunMode, Usage
 
 RUNS = "runs.json"
+BLANK = "blank.json"
 
 
 @dataclass(frozen=True)
@@ -50,12 +52,15 @@ class FakeEnricher:
         instructions: str,
     ) -> None:
         write_meta(job_dir, self.name, records.ids(), requests)
+        blank = [r.id for r in records if not any(r.fields.get(f, "").strip() for f in text_fields)]
+        (job_dir / BLANK).write_text(json.dumps(blank))
         (job_dir / "instructions.txt").write_text(instructions, encoding="utf-8")
 
     def run(self, job_dir: Path, mode: RunMode, *, sample_n: int | None = None) -> None:
         if self.fail:
             raise RunError(f"fake enricher '{self.name}' was told to fail")
-        ids = read_meta(job_dir).ids
+        blank = set(json.loads((job_dir / BLANK).read_text()))
+        ids = [rid for rid in read_meta(job_dir).ids if rid not in blank]
         done = [] if mode is RunMode.DRY_RUN else list(ids[:sample_n] if mode is RunMode.SAMPLE and sample_n else ids)
         runs_path = job_dir / RUNS
         runs = json.loads(runs_path.read_text()) if runs_path.is_file() else []
@@ -86,5 +91,6 @@ class FakeEnricher:
         """The scripted usage; unless it says otherwise, all of it was spent by the last run."""
         if self.usage.last_run is not None:
             return self.usage
-        last = self.runs(job_dir)[-1]["done"]
-        return replace(self.usage, last_run=LastRun(len(last), self.usage.cost_usd))  # type: ignore[arg-type]
+        last: list[str] = self.runs(job_dir)[-1]["done"]  # type: ignore[assignment]
+        answered = sum(1 for rid in last if rid in self.script)
+        return replace(self.usage, last_run=LastRun(answered, self.usage.cost_usd, len(last) - answered))

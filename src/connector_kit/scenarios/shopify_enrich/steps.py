@@ -30,6 +30,7 @@ from connector_kit.core import (
     RunMode,
     StepContext,
     StepResult,
+    Table,
     Usage,
     ValueList,
 )
@@ -46,6 +47,7 @@ FINAL_DIR = "final"
 JOBS = "jobs"
 CACHE = "cache"
 TITLE = "Title"
+NO_ANSWER = "got no answer"
 
 
 def spec_of(ctx: StepContext) -> ShopifyEnrichSpec:
@@ -158,7 +160,12 @@ def read_step(ctx: StepContext) -> StepResult:
             if k is not None
         }
         products.append(
-            {"id": r.id, "title": r.fields.get(title_key, "") if title_key else "", "texts": cells, "writable": writable}
+            {
+                "id": r.id,
+                "title": r.fields.get(title_key, "") if title_key else "",
+                "texts": cells,
+                "writable": writable,
+            }
         )
     write_json(ctx.step_dir / RECORDS, {"text_columns": [c for c in spec.text_columns if c not in missing],
                                         "products": products})
@@ -240,6 +247,10 @@ def models_step(ctx: StepContext) -> StepResult:
     usage: list[Usage] = []
     notes: list[str] = []
     files: list[str] = []
+    with_text = {r.id for r in records if any(v.strip() for v in r.fields.values())}
+    no_text = len(records) - len(with_text)
+    unanswered = 0
+    complete = True
     for i, model in enumerate(spec.models):
         enricher = make_enricher(model, spec)
         job = job_dir(spec, model.name)
@@ -253,9 +264,29 @@ def models_step(ctx: StepContext) -> StepResult:
         write_json(ctx.step_dir / name, answers_json(answers))
         files.append(name)
         usage.append(spent)
-        notes.append(f"{model.name}: {len({a.record_id for a in answers.items})} products answered")
-    return StepResult("models", counts={"models": len(spec.models)}, usage=tuple(usage), notes=tuple(notes),
-                      files=tuple(files))
+        answered = {a.record_id for a in answers.items}
+        notes.append(f"{model.name}: {len(answered)} products answered")
+        last = spent.last_run
+        # pileorder sends one of several products with the same text, so its count of failed rows leaves out the copies.
+        # A sample has only that count: its products are not known, and earlier answers would hide its failures.
+        if ctx.mode is RunMode.RUN:
+            missing, at_least = len(with_text - answered), ""
+        else:
+            missing, at_least = (last.failed if last is not None else 0), "at least "
+        if missing:
+            notes.append(f"{model.name}: {at_least}{missing} products {NO_ANSWER}")
+            unanswered += missing
+        if last is not None and last.failed:
+            # A run sends only the failed rows again. A sample would pay for all its rows, so it is repeated only
+            # when it answered nothing.
+            complete = complete and ctx.mode is RunMode.SAMPLE and last.records > 0
+    counts = {"models": len(spec.models)}
+    if unanswered:
+        counts["unanswered"] = unanswered
+    if no_text:
+        counts["no_text"] = no_text
+    return StepResult("models", counts=counts, usage=tuple(usage), notes=tuple(notes), files=tuple(files),
+                      complete=complete)
 
 
 def _dry_run_summary(job: Path) -> str:
@@ -317,6 +348,15 @@ def review_header(models: Sequence[str]) -> list[str]:
     return ["handle", "title", "field", *models, "prefilled", "reason", "hint", "final"]
 
 
+def blank_warnings(table: Table, updates: Mapping[str, Mapping[str, str]]) -> tuple[str, ...]:
+    """One note per column the output adds with blank cells: an overwrite import would clear those values."""
+    return tuple(
+        f"column '{name}' was not in the input; it is added, and blank for {blank} of {len(table.records)} products"
+        for name, blank in formats.added_columns(table, updates).items()
+        if blank
+    )
+
+
 def write_step(ctx: StepContext) -> StepResult:
     spec = spec_of(ctx)
     if ctx.mode is RunMode.DRY_RUN:
@@ -325,7 +365,8 @@ def write_step(ctx: StepContext) -> StepResult:
     out = output_dir(spec, ctx.mode)
     csv_path, review_path = out / spec.input.name, out / REVIEW
     reader = formats.ShopifyCsv()
-    reader.write(reader.read(spec.input), decisions["updates"], csv_path)
+    table = reader.read(spec.input)
+    reader.write(table, decisions["updates"], csv_path)
     models = [m.name for m in spec.models]
     rows = [
         [r["id"], r["title"], r["field"], *(r["answers"].get(m, "") for m in models), r["prefilled"], r["reason"],
@@ -336,5 +377,6 @@ def write_step(ctx: StepContext) -> StepResult:
     return StepResult(
         "write",
         counts={"products_changed": len(decisions["updates"]), "review_rows": len(rows)},
+        notes=blank_warnings(table, decisions["updates"]),
         files=(str(csv_path), str(review_path)),
     )

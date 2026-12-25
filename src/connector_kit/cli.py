@@ -81,6 +81,8 @@ def apply(
     except ConnectorKitError as e:
         raise _fail(e) from None
     typer.echo(", ".join(f"{k}: {v}" for k, v in result.counts.items()) or "applied")
+    for note in result.notes:
+        typer.echo(f"warning: {note}; an overwrite import clears the stored values of blank cells")
 
 
 @app.command()

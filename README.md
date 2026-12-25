@@ -108,7 +108,8 @@ uv run python examples/uci837/score.py
 ```
 
 Results are in `examples/uci837/out/`: the filled CSV, `review.csv` and `report.md` (counts, review reasons, tokens
-and cost). Finished rows are not paid for twice: a full run reuses the sample, and a rerun reuses the run.
+and cost). Finished rows are not paid for twice: a full run reuses the sample, and a rerun reuses the run
+and sends only the rows that got no answer (the report counts them).
 
 ## Your own products
 
@@ -134,8 +135,8 @@ product without a category. Then:
 uv run connector-kit apply -c connector.yaml --review out/review.csv
 ```
 
-The result goes to `out/final/`. If any value is not a category of the taxonomy, nothing is written and the rows are
-listed.
+A sheet saved with semicolons is read too. The result goes to `out/final/`. If any value is not a category of the
+taxonomy, nothing is written and the rows are listed.
 
 ## From a scheduler or Python
 
@@ -153,6 +154,9 @@ print(report.summary())
 
 - Models can agree on a wrong category, and nobody is asked to look at it then. Spot-check the written ones.
 - The text columns you choose are sent to the model provider you configure. Embeddings stay local.
+- If the input has no `Product category`, `Type` or `Tags` column, the output gets it, with blank cells for products
+  without a value. Shopify's import with "Overwrite products with matching handles" clears stored values where a cell
+  is blank. The report warns about it; export products with these columns to avoid it.
 - CSV only. Nothing is uploaded to Shopify: you import the file yourself.
 - No UI, scheduler or storage of its own, by design.
 
@@ -162,7 +166,11 @@ print(report.summary())
 uv sync
 uv run pytest
 uv run lint-imports
+uv run ruff check .      # linter
+uv run pyright           # types
 ```
+
+CI runs the linter, the type check and the tests on every pull request.
 
 The design is in [docs/ARCHITECTURE.md](https://github.com/01egP/connector-kit/blob/main/docs/ARCHITECTURE.md).
 

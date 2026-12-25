@@ -12,7 +12,10 @@ from connector_kit.core.types import LastRun, Usage
 
 @dataclass(frozen=True)
 class StepResult:
-    """What one step produced. Serializable, so a skipped step can be reported from its cache."""
+    """What one step produced. Serializable, so a skipped step can be reported from its cache.
+
+    `complete=False` means a rerun can get more (a model left rows without an answer): the step is not cached.
+    """
 
     step: str
     counts: Mapping[str, int] = field(default_factory=dict)
@@ -20,6 +23,7 @@ class StepResult:
     usage: tuple[Usage, ...] = ()
     notes: tuple[str, ...] = ()
     files: tuple[str, ...] = ()
+    complete: bool = True
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -35,6 +39,7 @@ class StepResult:
             usage=tuple(_usage_from_json(u) for u in data.get("usage", [])),
             notes=tuple(data.get("notes", [])),
             files=tuple(data.get("files", [])),
+            complete=bool(data.get("complete", True)),
         )
 
 
@@ -61,7 +66,9 @@ def _usage_from_json(data: Mapping[str, Any]) -> Usage:
         input_tokens=int(data.get("input_tokens", 0)),
         output_tokens=int(data.get("output_tokens", 0)),
         cost_usd=_money(data.get("cost_usd")),
-        last_run=None if last is None else LastRun(int(last["records"]), _money(last.get("cost_usd"))),
+        last_run=None if last is None else LastRun(
+            int(last["records"]), _money(last.get("cost_usd")), int(last.get("failed", 0))
+        ),
     )
 
 
