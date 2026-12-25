@@ -135,8 +135,8 @@ product without a category. Then:
 uv run connector-kit apply -c connector.yaml --review out/review.csv
 ```
 
-The result goes to `out/final/`. If any value is not a category of the taxonomy, nothing is written and the rows are
-listed.
+A sheet saved with semicolons is read too. The result goes to `out/final/`. If any value is not a category of the
+taxonomy, nothing is written and the rows are listed.
 
 ## From a scheduler or Python
 
@@ -154,6 +154,9 @@ print(report.summary())
 
 - Models can agree on a wrong category, and nobody is asked to look at it then. Spot-check the written ones.
 - The text columns you choose are sent to the model provider you configure. Embeddings stay local.
+- If the input has no `Product category`, `Type` or `Tags` column, the output gets it, with blank cells for products
+  without a value. Shopify's import with "Overwrite products with matching handles" clears stored values where a cell
+  is blank. The report warns about it; export products with these columns to avoid it.
 - CSV only. Nothing is uploaded to Shopify: you import the file yourself.
 - No UI, scheduler or storage of its own, by design.
 

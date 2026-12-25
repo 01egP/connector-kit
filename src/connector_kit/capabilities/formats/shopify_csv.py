@@ -32,6 +32,9 @@ ALIASES: Mapping[str, tuple[str, ...]] = {
 FORBIDDEN = frozenset({"category"})
 """Columns never written: Shopify imports `Category` as a collection, the taxonomy goes to `Product category`."""
 
+ONCE = (HANDLE, "Title", "Description", "Vendor", "Product category", "Type", "Tags")
+"""Columns the kit reads or writes: with two of the same name there is no telling which one is meant."""
+
 BOM = "\ufeff"
 
 
@@ -87,6 +90,19 @@ def find_column(table: Table, name: str) -> str | None:
     return None if idx is None else table.header[idx]
 
 
+def added_columns(table: Table, updates: Mapping[str, Mapping[str, str]]) -> dict[str, int]:
+    """Columns `write` would add for `updates` -> how many products get a blank cell in them.
+
+    It matters to whoever imports the file: a blank cell clears the value stored in Shopify on an overwrite import.
+    """
+    filled: dict[str, int] = {}
+    for fields in updates.values():
+        for name, value in fields.items():
+            if value.strip() and find_column(table, name) is None:
+                filled[name] = filled.get(name, 0) + 1
+    return {name: len(table.records) - n for name, n in filled.items()}
+
+
 def rows_read(table: Table) -> int:
     """Data rows in the file (variant and image rows included, blank lines not)."""
     return sum(1 for r in _layout(table).rows[1:] if r.cells)
@@ -113,9 +129,12 @@ class ShopifyCsv:
 
         delimiter = _delimiter(text)
         raw_rows = list(_split(text, delimiter))
-        header_raw, header = raw_rows[0]
+        _, header_raw, header = raw_rows[0]
         if any(not h.strip() for h in header):
             raise ConfigError(f"{path}: the header has an empty column name")
+        repeated = _repeated(header)
+        if repeated is not None:
+            raise ConfigError(f"{path}: column '{repeated}' is in the header twice; remove or rename one of them")
         columns = resolve(header)
         if HANDLE not in columns:
             raise ConfigError(
@@ -125,7 +144,12 @@ class ShopifyCsv:
 
         rows = [_Row(header_raw, tuple(header), None, False)]
         first_rows: dict[str, tuple[str, ...]] = {}
-        for raw, cells in raw_rows[1:]:
+        for line, raw, cells in raw_rows[1:]:
+            if any(c.strip() for c in cells[len(header) :]):
+                raise ConfigError(
+                    f"{path}: line {line} has more cells than the header, so its values may be in the wrong columns; "
+                    f"a text with '{delimiter}' in it must be in quotes"
+                )
             handle = cells[h].strip() if len(cells) > h else ""
             if not cells or not handle:
                 rows.append(_Row(raw, tuple(cells), None, False))
@@ -236,12 +260,15 @@ def write_sheet(path: Path, header: Sequence[str], rows: Sequence[Sequence[str]]
 
 
 def read_sheet(path: Path) -> list[dict[str, str]]:
-    """Rows of a CSV with a header (a BOM is fine), as dicts; a short row gets empty cells."""
+    """Rows of a CSV with a header, as dicts; a short row gets empty cells.
+
+    A BOM and semicolons are fine: a spreadsheet may save the sheet that way.
+    """
     try:
         text = Path(path).read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as e:
         raise ConfigError(f"{path}: not UTF-8 text (byte {e.start}); save it as UTF-8 CSV") from None
-    reader = csv.reader(io.StringIO(text, newline=""))
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=_delimiter(text))
     header = next(reader, None)
     if not header:
         raise ConfigError(f"{path}: the file is empty")
@@ -256,9 +283,22 @@ def _layout(table: Table) -> _Layout:
     return table.handle
 
 
-def _split(text: str, delimiter: str) -> Iterator[tuple[str, list[str]]]:
-    """Parse rows and keep each row's exact original text next to its cells."""
+def _repeated(header: Sequence[str]) -> str | None:
+    """The first header text that repeats a column of `ONCE` (case and outer spaces ignored)."""
+    once = {n.casefold() for name in ONCE for n in (name, *ALIASES.get(name, ()))}
+    seen: set[str] = set()
+    for name in header:
+        key = name.strip().casefold()
+        if key in seen and key in once:
+            return name.strip()
+        seen.add(key)
+    return None
+
+
+def _split(text: str, delimiter: str) -> Iterator[tuple[int, str, list[str]]]:
+    """Parse rows; each comes with the number of its first line and its exact original text."""
     consumed: list[str] = []
+    line_no = 1
 
     def lines() -> Iterator[str]:
         for line in io.StringIO(text, newline=""):
@@ -268,8 +308,10 @@ def _split(text: str, delimiter: str) -> Iterator[tuple[str, list[str]]]:
     try:
         for cells in csv.reader(lines(), delimiter=delimiter, strict=True):
             raw = "".join(consumed)
+            first_line = line_no
+            line_no += len(consumed)
             consumed.clear()
-            yield raw, cells
+            yield first_line, raw, cells
     except csv.Error as e:
         raise ConfigError(f"the CSV cannot be read: {e}") from None
 

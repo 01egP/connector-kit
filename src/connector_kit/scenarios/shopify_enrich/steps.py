@@ -30,6 +30,7 @@ from connector_kit.core import (
     RunMode,
     StepContext,
     StepResult,
+    Table,
     Usage,
     ValueList,
 )
@@ -246,7 +247,7 @@ def models_step(ctx: StepContext) -> StepResult:
     usage: list[Usage] = []
     notes: list[str] = []
     files: list[str] = []
-    asked = len(records) if ctx.sample_n is None else min(ctx.sample_n, len(records))
+    no_text = sum(1 for r in records if not any(v.strip() for v in r.fields.values()))
     unanswered = 0
     complete = True
     for i, model in enumerate(spec.models):
@@ -264,15 +265,18 @@ def models_step(ctx: StepContext) -> StepResult:
         usage.append(spent)
         answered = len({a.record_id for a in answers.items})
         notes.append(f"{model.name}: {answered} products answered")
-        if answered < asked:
-            notes.append(f"{model.name}: {asked - answered} products {NO_ANSWER}")
-            unanswered += asked - answered
+        last = spent.last_run
+        if last is not None and last.failed:
+            notes.append(f"{model.name}: {last.failed} products {NO_ANSWER}")
+            unanswered += last.failed
             # A run sends only the failed rows again. A sample would pay for all its rows, so it is repeated only
-            # when a model answered nothing.
-            complete = complete and ctx.mode is RunMode.SAMPLE and answered > 0
+            # when it answered nothing.
+            complete = complete and ctx.mode is RunMode.SAMPLE and last.records > 0
     counts = {"models": len(spec.models)}
     if unanswered:
         counts["unanswered"] = unanswered
+    if no_text:
+        counts["no_text"] = no_text
     return StepResult("models", counts=counts, usage=tuple(usage), notes=tuple(notes), files=tuple(files),
                       complete=complete)
 
@@ -336,6 +340,15 @@ def review_header(models: Sequence[str]) -> list[str]:
     return ["handle", "title", "field", *models, "prefilled", "reason", "hint", "final"]
 
 
+def blank_warnings(table: Table, updates: Mapping[str, Mapping[str, str]]) -> tuple[str, ...]:
+    """One note per column the output adds with blank cells: an overwrite import would clear those values."""
+    return tuple(
+        f"column '{name}' was not in the input; it is added, and blank for {blank} of {len(table.records)} products"
+        for name, blank in formats.added_columns(table, updates).items()
+        if blank
+    )
+
+
 def write_step(ctx: StepContext) -> StepResult:
     spec = spec_of(ctx)
     if ctx.mode is RunMode.DRY_RUN:
@@ -344,7 +357,8 @@ def write_step(ctx: StepContext) -> StepResult:
     out = output_dir(spec, ctx.mode)
     csv_path, review_path = out / spec.input.name, out / REVIEW
     reader = formats.ShopifyCsv()
-    reader.write(reader.read(spec.input), decisions["updates"], csv_path)
+    table = reader.read(spec.input)
+    reader.write(table, decisions["updates"], csv_path)
     models = [m.name for m in spec.models]
     rows = [
         [r["id"], r["title"], r["field"], *(r["answers"].get(m, "") for m in models), r["prefilled"], r["reason"],
@@ -355,5 +369,6 @@ def write_step(ctx: StepContext) -> StepResult:
     return StepResult(
         "write",
         counts={"products_changed": len(decisions["updates"]), "review_rows": len(rows)},
+        notes=blank_warnings(table, decisions["updates"]),
         files=(str(csv_path), str(review_path)),
     )

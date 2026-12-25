@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from connector_kit.capabilities.formats import ShopifyCsv, find_column, read_sheet, rows_read, write_sheet
+from connector_kit.capabilities.formats import (
+    ShopifyCsv,
+    added_columns,
+    find_column,
+    read_sheet,
+    rows_read,
+    write_sheet,
+)
 from connector_kit.core import ConfigError
 
 CURRENT = (
@@ -163,6 +170,11 @@ def test_semicolon_resave_round_trips(csv_path, tmp_path: Path) -> None:
         ("", "empty"),
         ("Handle,,Title\nhat,,Hat\n", "empty column name"),
         ('Handle,Title\nhat,"never closed\n', "cannot be read"),
+        ('Handle,Title,Vendor\nmug,"two\nlines",Acme\nhat,Hat, red,Acme\n', "line 4 has more cells than the header"),
+        ("Handle,Title,Vendor\n,Hat, red,Acme\n", "line 2 has more cells than the header"),
+        ("Handle,Type,Title,Type\nhat,Hats,Hat,\n", "column 'Type' is in the header twice"),
+        ("Handle,Tags,Title,tags \nhat,wool,Hat,\n", "column 'tags' is in the header twice"),
+        ("Handle,Title,handle\nhat,Hat,cap\n", "column 'handle' is in the header twice"),
     ],
 )
 def test_bad_files_are_config_errors(csv_path, text: str, message: str) -> None:
@@ -181,3 +193,29 @@ def test_sheet_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "review.csv"
     write_sheet(path, ["handle", "final"], [["mug", 'A "big", mug'], ["hat"]])
     assert read_sheet(path) == [{"handle": "mug", "final": 'A "big", mug'}, {"handle": "hat", "final": ""}]
+
+
+def test_blank_cells_past_the_header_are_fine(csv_path, tmp_path: Path) -> None:
+    src = csv_path("Handle,Title\nhat,Hat,,\nmug,Mug\n")
+    fmt = ShopifyCsv()
+    out = tmp_path / "out.csv"
+    fmt.write(fmt.read(src), {}, out)
+    assert out.read_bytes() == src.read_bytes()
+
+
+def test_a_repeated_column_the_connector_does_not_use_is_fine(csv_path) -> None:
+    table = ShopifyCsv().read(csv_path("Handle,Title,Note,Note\nhat,Hat,a,b\n"))
+    assert table.records.ids() == ("hat",)
+
+
+def test_added_columns_count_the_products_left_blank(csv_path) -> None:
+    table = ShopifyCsv().read(csv_path(OLD))
+    updates = {"kettle": {"Product category": "Kettles", "Type": "Kettle"}, "lamp": {"Product category": " "}}
+    assert added_columns(table, updates) == {"Product category": 1}  # Type is in the file already
+    assert added_columns(table, {"kettle": {"Product category": ""}}) == {}
+
+
+def test_sheet_saved_with_semicolons_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "review.csv"
+    path.write_bytes("\ufeffhandle;title;final\r\nmug;Mug, big;A > B\r\n".encode())
+    assert read_sheet(path) == [{"handle": "mug", "title": "Mug, big", "final": "A > B"}]

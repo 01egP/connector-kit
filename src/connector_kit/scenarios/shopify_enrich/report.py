@@ -107,6 +107,17 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
             ),
         ]
 
+    if models is not None and models.counts.get("no_text"):
+        lines += [
+            "",
+            "## No text",
+            "",
+            (
+                f"Products without text: {models.counts['no_text']}. Every text column is empty, so they are not sent "
+                "to the models and a rerun does not change that; fill a text column in the input."
+            ),
+        ]
+
     dec = steps.get("decide")
     if dec is not None and dec.counts:
         decided = dec.counts.get("decided", 0)
@@ -142,7 +153,8 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
         lines += [
             "",
             (
-                "A category in review is not written: its cell stays as it was. Fill the `final` column of "
+                "A category in review is not written: its cell stays as it was (blank, if the run added "
+                "the column). Fill the `final` column of "
                 "`review.csv` (empty takes `prefilled`, `-` leaves the cell empty), then run `connector-kit apply`."
             ),
         ]
@@ -170,6 +182,17 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
                          "of the long shared prompt, later ones may get it from the provider's cache.")
 
     write = steps.get("write")
+    if write is not None and write.notes:
+        lines += ["", "## Before you import", ""]
+        lines += [f"- {n}" for n in write.notes]
+        lines += [
+            "",
+            (
+                "Shopify's import with `Overwrite products with matching handles` clears a stored value when its cell "
+                "is blank, and leaves it alone when the column is missing. If these products are already in the store, "
+                "export them with these columns and run on that file, or fill the blank cells before the import."
+            ),
+        ]
     if write is not None and write.files:
         lines += ["", "## Files", ""]
         lines += [f"- `{f}`" for f in write.files]

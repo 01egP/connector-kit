@@ -199,7 +199,9 @@ class PileorderEnricher:
                 int(spent["input_tokens"]),
                 int(spent["output_tokens"]),
                 _money(spent.get("cost_usd")),
-                None if last is None else LastRun(int(last["done"]), _money(last.get("cost_usd"))),
+                None if last is None else LastRun(
+                    int(last["done"]), _money(last.get("cost_usd")), int(last["failed"])
+                ),
             )
         except (ValueError, KeyError, TypeError, InvalidOperation) as e:
             raise RunError(f"pileorder status --json for model '{self.name}' gave an unexpected answer: {e}") from None
