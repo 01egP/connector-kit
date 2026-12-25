@@ -2,7 +2,8 @@
 
 The work dir is the border on disk: every step writes its files into `work_dir/<step>/`. A step's cache
 key chains the spec hash, the run mode, the step's name and version, and the key of the step before it, so
-a change upstream reruns everything after it. A step that fails leaves no key and runs again next time.
+a change upstream reruns everything after it. A step that fails, or says its result is not complete, leaves no key
+and runs again next time; the steps after a step that ran always run.
 """
 
 from __future__ import annotations
@@ -75,11 +76,12 @@ def run_recipe(
     key = step_key(spec_hash, recipe.name, mode.value, str(sample_n))
     runs: list[StepRun] = []
     previous: dict[str, StepResult] = {}
+    upstream_ran = False
 
     for step in steps:
         key = step_key(key, step.name, step.version)
         step_dir = work_dir / step.name
-        result = None if step.always else _cached(step_dir, key)
+        result = None if step.always or upstream_ran else _cached(step_dir, key)
         skipped = result is not None
         if result is None:
             if step_dir.exists():
@@ -93,7 +95,9 @@ def run_recipe(
             except Exception as e:  # a bug or an unexpected failure inside a step
                 raise RunError(f"step '{step.name}' failed: {type(e).__name__}: {e}") from e
             (step_dir / RESULT_FILE).write_text(json.dumps(result.to_json(), indent=2, ensure_ascii=False))
-            (step_dir / KEY_FILE).write_text(key)
+            if result.complete:
+                (step_dir / KEY_FILE).write_text(key)
+            upstream_ran = upstream_ran or not step.always
         previous[step.name] = result
         runs.append(StepRun(result, skipped, key))
 

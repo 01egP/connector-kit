@@ -95,6 +95,18 @@ def render(report: RunReport, spec: ShopifyEnrichSpec) -> str:
         lines += ["", "## Dry run", "", "No model was called. Estimates per model:", ""]
         lines += [f"- {n}" for n in (models.notes if models else ())]
 
+    if models is not None and models.counts.get("unanswered"):
+        lines += ["", "## No answer", ""]
+        lines += [f"- {n}" for n in models.notes if n.endswith("got no answer")]
+        lines += [
+            "",
+            (
+                "The requests for these products failed (for example a timeout or a refusal). Their categories are in "
+                "review as `invalid`; `Type` and `Tags` stay empty when the preferred model has no answer. The next "
+                "`connector-kit run` sends them again; finished rows are not paid for twice."
+            ),
+        ]
+
     dec = steps.get("decide")
     if dec is not None and dec.counts:
         decided = dec.counts.get("decided", 0)

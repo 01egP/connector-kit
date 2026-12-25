@@ -46,6 +46,7 @@ FINAL_DIR = "final"
 JOBS = "jobs"
 CACHE = "cache"
 TITLE = "Title"
+NO_ANSWER = "got no answer"
 
 
 def spec_of(ctx: StepContext) -> ShopifyEnrichSpec:
@@ -245,6 +246,9 @@ def models_step(ctx: StepContext) -> StepResult:
     usage: list[Usage] = []
     notes: list[str] = []
     files: list[str] = []
+    asked = len(records) if ctx.sample_n is None else min(ctx.sample_n, len(records))
+    unanswered = 0
+    complete = True
     for i, model in enumerate(spec.models):
         enricher = make_enricher(model, spec)
         job = job_dir(spec, model.name)
@@ -258,9 +262,19 @@ def models_step(ctx: StepContext) -> StepResult:
         write_json(ctx.step_dir / name, answers_json(answers))
         files.append(name)
         usage.append(spent)
-        notes.append(f"{model.name}: {len({a.record_id for a in answers.items})} products answered")
-    return StepResult("models", counts={"models": len(spec.models)}, usage=tuple(usage), notes=tuple(notes),
-                      files=tuple(files))
+        answered = len({a.record_id for a in answers.items})
+        notes.append(f"{model.name}: {answered} products answered")
+        if answered < asked:
+            notes.append(f"{model.name}: {asked - answered} products {NO_ANSWER}")
+            unanswered += asked - answered
+            # A run sends only the failed rows again. A sample would pay for all its rows, so it is repeated only
+            # when a model answered nothing.
+            complete = complete and ctx.mode is RunMode.SAMPLE and answered > 0
+    counts = {"models": len(spec.models)}
+    if unanswered:
+        counts["unanswered"] = unanswered
+    return StepResult("models", counts=counts, usage=tuple(usage), notes=tuple(notes), files=tuple(files),
+                      complete=complete)
 
 
 def _dry_run_summary(job: Path) -> str:

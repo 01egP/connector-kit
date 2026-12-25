@@ -1,10 +1,10 @@
 """The `pileorder` fork: one pileorder job per model, built as files and run through the pileorder CLI.
 
 The job folder holds `rows.csv` (id + text columns), `values_<field>.txt` for each enum, `job.yaml` and pileorder's
-own state, so a rerun resumes and never pays twice for a finished row. A run is `scan`, then `run` or `sample`,
-then `export`, which writes `out/results.jsonl` (values with their real types) and `out/review.csv` (one line
-per failed check); `status --json` gives the tokens and the cost, in total and for the last run
-alone, priced by pileorder itself (None when the model has no price).
+own state, so a rerun resumes and never pays twice for a finished row; failed rows are sent again. A run is `scan`,
+then `run` or `sample`, then `export`, which writes `out/results.jsonl` (values with their real types) and
+`out/review.csv` (one line per failed check); `status --json` gives the tokens and the cost, in total and for the
+last run alone, priced by pileorder itself (None when the model has no price).
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ OUT = "out"
 RESULTS = "results.jsonl"
 REVIEW = "review.csv"
 DEFAULT_SAMPLE = 30
+CONFIG_CHANGED = 4  # pileorder's exit code: results of a full run were made with another config
 
 # pileorder's check reasons (its review sheet) -> answer flags; any other failed check is `invalid`.
 _REASONS = {
@@ -117,23 +118,45 @@ class PileorderEnricher:
         if mode is RunMode.SAMPLE:
             args = ["sample", "--n", str(sample_n or DEFAULT_SAMPLE)]
         elif mode is RunMode.DRY_RUN:
-            args = ["run", "--dry-run", *force]
+            args = ["run", "--dry-run", "--retry-failed", *force]
         else:
-            args = ["run", *force]
+            args = ["run", "--retry-failed", *force]
         self._call(job_dir, ["scan"])  # records new and changed rows; only those go back to the queue
+        if mode is RunMode.SAMPLE:
+            self._refuse_stale_sample(job_dir)
         out = self._call(job_dir, args)
         (job_dir / f"{mode.value}.log").write_text(out, encoding="utf-8")
         if mode is not RunMode.DRY_RUN:
             self._call(job_dir, ["export"])
 
+    def _refuse_stale_sample(self, job_dir: Path) -> None:
+        """A sample never redoes rows of a full run, so after a config change it would return their old answers.
+
+        pileorder checks for that before a full run; a dry run of one row asks it without calling the model.
+        """
+        args = ["run", "--dry-run", "--limit", "1"]
+        done = self._process(job_dir, args)
+        if done.returncode == CONFIG_CHANGED:
+            raise RunError(
+                f"sample for model '{self.name}' would return answers of an earlier full run, made before the rules, "
+                "the value list or the model settings changed; do a full run with force, restore the old settings, "
+                "or sample in another work dir"
+            )
+        self._output(job_dir, args, done)
+
     def _call(self, job_dir: Path, args: Sequence[str]) -> str:
+        return self._output(job_dir, args, self._process(job_dir, args))
+
+    def _process(self, job_dir: Path, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         cmd = [*self.command, *args, "-c", JOB]
         try:
-            done = subprocess.run(cmd, cwd=job_dir, capture_output=True, text=True, check=False)
+            return subprocess.run(cmd, cwd=job_dir, capture_output=True, text=True, check=False)
         except FileNotFoundError:
             raise RunError(
                 f"pileorder not found ({self.command[0]}); install connector-kit with its dependencies"
             ) from None
+
+    def _output(self, job_dir: Path, args: Sequence[str], done: subprocess.CompletedProcess[str]) -> str:
         if done.returncode != 0:
             said = (done.stderr.strip() or done.stdout.strip()).splitlines()[-5:]
             raise RunError(
@@ -151,7 +174,7 @@ class PileorderEnricher:
         items = []
         results = job_dir / OUT / RESULTS
         if results.is_file():
-            for line in results.read_text(encoding="utf-8").splitlines():
+            for line in results.read_text(encoding="utf-8").split("\n"):  # not splitlines(): U+2028 may be in a value
                 if not line.strip():
                     continue
                 row = json.loads(line)
